@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# Prioritize core landing pages, program catalogs, admissions guides, and editorial blogs
+Allow: /programs/
+Allow: /admissions/
+Allow: /blogs/
+Disallow: /admin/
+Disallow: /api/
+
+Sitemap: /sitemap.xml

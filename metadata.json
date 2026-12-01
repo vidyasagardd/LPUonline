@@ -1,0 +1,6 @@
+{
+  "name": "LPU Online — UGC Entitled Online Degree Programs",
+  "description": "Official-inspired portal for Lovely Professional University Online (NAAC A++). Explore UGC-entitled MBA, MCA, M.Sc, M.Com, BBA, BCA, and Diploma programs, transparent semester fees, flexible LMS datesheets, career services, and online admissions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
