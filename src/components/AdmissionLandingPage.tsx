@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  Eye,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -363,17 +364,18 @@ export const AdmissionLandingPage: React.FC<AdmissionLandingPageProps> = ({
                   <div className="mt-5 flex items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => onNavigate(`/programs/${prog.id}`)}
-                      className="flex-1 py-2.5 px-3 text-xs font-semibold text-zinc-800 border border-zinc-300 hover:bg-zinc-50 rounded-md cursor-pointer"
+                      onClick={() => onApplyClick(prog.id, 'standard')}
+                      className="flex-1 py-2.5 px-3 text-xs font-semibold text-white bg-[#F37321] hover:bg-[#dc6214] rounded-md whitespace-nowrap cursor-pointer"
                     >
-                      View Program Page
+                      Apply Now
                     </button>
                     <button
                       type="button"
-                      onClick={() => onApplyClick(prog.id, 'standard')}
-                      className="flex-1 py-2.5 px-3 text-xs font-semibold text-white bg-[#F37321] hover:bg-[#dc6214] rounded-md cursor-pointer"
+                      onClick={() => onNavigate(`/programs/${prog.id}`)}
+                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-zinc-800 hover:text-[#F37321] border border-zinc-300 hover:border-[#F37321] hover:bg-orange-50/50 rounded-md whitespace-nowrap cursor-pointer"
                     >
-                      Apply Now
+                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>View Details</span>
                     </button>
                   </div>
                 </article>

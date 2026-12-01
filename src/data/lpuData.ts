@@ -1,5 +1,19 @@
 export type ProgramCategory = 'PG' | 'UG' | 'Diploma';
 
+export interface CurriculumCourseItem {
+  code: string;
+  name: string;
+  type: 'Core' | 'DSE' | 'GE' | 'Seminar' | 'SEC';
+  note?: string;
+}
+
+export interface JobOpportunityItem {
+  name: string;
+  openings: string;
+  experience: string;
+  salaryRange: string;
+}
+
 export interface ProgramItem {
   id: string;
   category: ProgramCategory;
@@ -9,15 +23,25 @@ export interface ProgramItem {
   semesters: number;
   feePerSem: number;
   lumpsumFee: number;
+  actualFeePerSem?: number;
+  examFeePerSem?: number;
+  registrationFee?: number;
+  intlFeePerSemUsd?: number;
+  credits?: number;
+  commitment?: string;
+  deliveryModel?: string;
   specializationsCount?: number;
   specializations?: string[];
   eligibility: string;
+  eligibilityPoints?: string[];
   linkedinLearning: boolean;
   discipline: 'Management & Commerce' | 'Computer Applications & IT' | 'Science' | 'Arts';
   summary: string;
   highlights: string[];
   curriculumSample: { semester: string; courses: string[] }[];
+  curriculumDetails?: { semester: string; courses: CurriculumCourseItem[] }[];
   careerRoles: string[];
+  jobOpportunities?: JobOpportunityItem[];
 }
 
 export interface RankingItem {
@@ -277,6 +301,13 @@ export const PROGRAMS: ProgramItem[] = [
     semesters: 4,
     feePerSem: 40400,
     lumpsumFee: 145600,
+    actualFeePerSem: 50000,
+    examFeePerSem: 2000,
+    registrationFee: 1000,
+    intlFeePerSemUsd: 2250,
+    credits: 102,
+    commitment: '8-10 hours/week',
+    deliveryModel: 'LIVE + Recorded',
     specializationsCount: 12,
     specializations: [
       'Finance',
@@ -289,48 +320,269 @@ export const PROGRAMS: ProgramItem[] = [
       'Information Technology',
       'Banking & Financial Services',
       'Business Analytics',
-      'Logistics & Supply Chain',
+      'Logistics & Supply Chain Management',
       'Hospital & Healthcare Management',
     ],
-    eligibility: "Bachelor's degree in any discipline from a recognized university.",
+    eligibility: "Bachelor's degree in any discipline from a recognized university or equivalent.",
+    eligibilityPoints: [
+      "Bachelor's degree (any discipline) or equivalent from a recognized university",
+      'OR Completed Company Secretary (CS) from Institute of Company Secretaries of India (ICSI)',
+      'OR Completed Chartered Accountancy (CA) from ICAI or Cost & Management Accountancy (CMA) from ICMAI',
+      'Admission criteria and eligibility are governed by Lovely Professional University and UGC-DEB regulations.',
+    ],
     linkedinLearning: true,
     discipline: 'Management & Commerce',
     summary:
-      'Industry-aligned postgraduate management degree featuring 12 high-growth specializations, real business case studies, and live corporate masterclasses.',
+      'The Online Master of Business Administration (MBA) degree from LPU offers 12 career-focused specializations (Single or Dual pathway), LIVE weekend lectures by top-tier faculty, Master Classes by industry experts, Flexible Online Exams, Placement Support, and complimentary LinkedIn Learning access.',
     highlights: [
-      '12 career-focused specializations with dual elective flexibility',
-      'Complimentary LinkedIn Learning subscription included',
-      'Capstone project mentored by industry practitioners',
+      '12 career-focused specializations with Single & Dual Specialization flexibility',
+      'Complimentary LinkedIn Learning subscription (10,000+ expert-led courses)',
+      '102 credits across Core Management, DSE, Generic Electives & Capstone Project',
     ],
     curriculumSample: [
       {
         semester: 'Semester 1',
         courses: [
-          'Financial Reporting, Statements & Analysis',
+          'Financial Reporting, Statements and Analysis',
           'Managerial Economics',
-          'Organizational Behaviour & Design',
+          'International Business Environment',
           'Marketing Management',
+          'Organizational Behaviour and Human Resource Dynamics',
         ],
       },
       {
         semester: 'Semester 2',
         courses: [
-          'Corporate Finance & Valuation',
-          'Business Analytics & Decision Modeling',
-          'Operations & Supply Chain Strategy',
-          'Human Resource Management',
+          'Corporate Finance',
+          'Operations Management & Research',
+          'Business Analytics',
+          'Research Methodology',
+          'Legal Aspects of Business',
+          'Communication for Leaders',
         ],
       },
       {
-        semester: 'Semester 3 & 4',
+        semester: 'Semester 3',
         courses: [
-          'Strategic Management & Corporate Governance',
-          'Specialization Core Electives (4 Courses)',
-          'Industry Capstone Project & Viva Voce',
+          'Discipline Specific Elective I (DSE-I)',
+          'Discipline Specific Elective II (DSE-II)',
+          'Discipline Specific Elective III (DSE-III)',
+          'Corporate Strategy & Entrepreneurship',
+          'Generic Elective I (GE-I)',
+          'Seminar on Summer Training / GE Basket Course',
+        ],
+      },
+      {
+        semester: 'Semester 4',
+        courses: [
+          'Discipline Specific Elective IV (DSE-IV)',
+          'Discipline Specific Elective V (DSE-V)',
+          'Discipline Specific Elective VI (DSE-VI)',
+          'Generic Elective II (GE-II)',
+          'Capstone Project (EMGN696)',
         ],
       },
     ],
-    careerRoles: ['Management Consultant', 'Product Manager', 'Financial Analyst', 'Growth Lead'],
+    curriculumDetails: [
+      {
+        semester: 'Semester 1',
+        courses: [
+          {
+            code: 'EACC506',
+            name: 'Financial Reporting, Statements and Analysis',
+            type: 'Core',
+            note: 'Accounting framework, financial statements, ratio analysis, cost accounting and budgetary control.',
+          },
+          {
+            code: 'EECO515',
+            name: 'Managerial Economics',
+            type: 'Core',
+            note: 'Demand-supply analysis, production theory, market structures, game theory and Indian economic policy.',
+          },
+          {
+            code: 'EMGN578',
+            name: 'International Business Environment',
+            type: 'Core',
+            note: 'Global trade theories, protectionism, economic integration, forex markets and internationalisation strategies.',
+          },
+          {
+            code: 'EMKT503',
+            name: 'Marketing Management',
+            type: 'Core',
+            note: 'Marketing mix, consumer behaviour, segmentation, targeting, positioning and emerging marketing trends.',
+          },
+          {
+            code: 'EMGN581',
+            name: 'Organizational Behaviour and Human Resource Dynamics',
+            type: 'Core',
+            note: 'Individual and group behaviour, motivation, leadership, HR planning, recruitment and performance management.',
+          },
+        ],
+      },
+      {
+        semester: 'Semester 2',
+        courses: [
+          {
+            code: 'EFIN542',
+            name: 'Corporate Finance',
+            type: 'Core',
+            note: 'Capital structure, cost of capital, investment decisions, working capital management and financial planning.',
+          },
+          {
+            code: 'EOPR639',
+            name: 'Operations Management & Research',
+            type: 'Core',
+            note: 'Production planning, scheduling, supply chain, linear programming, queuing theory and quality management.',
+          },
+          {
+            code: 'EMGN801',
+            name: 'Business Analytics',
+            type: 'Core',
+            note: 'Data-driven decision making, descriptive, predictive and prescriptive analytics and BI tools.',
+          },
+          {
+            code: 'EMGN832',
+            name: 'Research Methodology',
+            type: 'Core',
+            note: 'Research design, data collection methods, sampling techniques, hypothesis testing and report writing.',
+          },
+          {
+            code: 'EBSL605',
+            name: 'Legal Aspects of Business',
+            type: 'Core',
+            note: 'Contract law, company law, intellectual property rights, competition law and regulatory compliance.',
+          },
+          {
+            code: 'EPEL537',
+            name: 'Communication for Leaders',
+            type: 'Core',
+            note: 'Leadership communication styles, negotiation, persuasion, presentation skills and stakeholder management.',
+          },
+        ],
+      },
+      {
+        semester: 'Semester 3',
+        courses: [
+          {
+            code: 'DSE-I',
+            name: 'Discipline Specific Elective I',
+            type: 'DSE',
+            note: 'First core specialization course building advanced domain competence in your chosen track.',
+          },
+          {
+            code: 'DSE-II',
+            name: 'Discipline Specific Elective II',
+            type: 'DSE',
+            note: 'Applied frameworks, domain regulatory compliance and practitioner-led case evaluations.',
+          },
+          {
+            code: 'DSE-III',
+            name: 'Discipline Specific Elective III',
+            type: 'DSE',
+            note: 'Deepening domain mastery in primary or dual specialization track.',
+          },
+          {
+            code: 'EMGN571',
+            name: 'Corporate Strategy & Entrepreneurship',
+            type: 'Core',
+            note: 'Strategic analysis frameworks, competitive advantage, blue ocean strategy and entrepreneurship.',
+          },
+          {
+            code: 'GE-I',
+            name: 'Generic Elective I',
+            type: 'GE',
+            note: 'Interdisciplinary course selected from Finance, General Management, Marketing or Analytics baskets.',
+          },
+          {
+            code: 'EMGN583',
+            name: 'Seminar on Summer Training or GE Basket I Course',
+            type: 'Seminar',
+            note: 'Industry-linked summer training seminar integrating field experience with academic learning.',
+          },
+        ],
+      },
+      {
+        semester: 'Semester 4',
+        courses: [
+          {
+            code: 'DSE-IV',
+            name: 'Discipline Specific Elective IV',
+            type: 'DSE',
+            note: 'Advanced specialization module with industry case synthesis.',
+          },
+          {
+            code: 'DSE-V',
+            name: 'Discipline Specific Elective V',
+            type: 'DSE',
+            note: 'Functional leadership and strategic decision-making within specialization.',
+          },
+          {
+            code: 'DSE-VI',
+            name: 'Discipline Specific Elective VI',
+            type: 'DSE',
+            note: 'Contemporary trends, analytics tools and enterprise execution in chosen field.',
+          },
+          {
+            code: 'GE-II',
+            name: 'Generic Elective II',
+            type: 'GE',
+            note: 'Cross-functional management elective broadening executive perspective.',
+          },
+          {
+            code: 'EMGN696',
+            name: 'Capstone Project',
+            type: 'Core',
+            note: 'Faculty-mentored applied business research project & viva voce evaluation.',
+          },
+        ],
+      },
+    ],
+    careerRoles: [
+      'Digital Marketing Manager',
+      'Financial Analyst',
+      'Human Resource Manager',
+      'Data Scientist',
+      'Trade Specialist',
+      'Management Consultant',
+    ],
+    jobOpportunities: [
+      {
+        name: 'Digital Marketing Manager',
+        openings: '10,000+ Jobs',
+        experience: '4–8 yrs',
+        salaryRange: '₹7.1L – ₹9.6L',
+      },
+      {
+        name: 'Human Resource Management',
+        openings: '6,500+ Jobs',
+        experience: '3–8 yrs',
+        salaryRange: '₹4.9L – ₹7.5L',
+      },
+      {
+        name: 'Financial Analyst',
+        openings: '8,000+ Jobs',
+        experience: '1–4 yrs',
+        salaryRange: '₹4.3L – ₹4.9L',
+      },
+      {
+        name: 'Trade Specialist',
+        openings: '5,500+ Jobs',
+        experience: '1–4 yrs',
+        salaryRange: '₹5.2L – ₹9.6L',
+      },
+      {
+        name: 'SEO & Growth Manager',
+        openings: '22,000+ Jobs',
+        experience: '2–5 yrs',
+        salaryRange: '₹4.5L – ₹8.0L',
+      },
+      {
+        name: 'Data Scientist & Business Analyst',
+        openings: '15,000+ Jobs',
+        experience: '1–4 yrs',
+        salaryRange: '₹9.3L – ₹11.6L',
+      },
+    ],
   },
   {
     id: 'mca',
@@ -943,3 +1195,115 @@ export const FAQS = [
     a: 'Yes. Students can pay semester-by-semester or choose annual/lump-sum fee plans with additional fee benefits, as well as zero-cost monthly EMI plans through approved financing partners.',
   },
 ];
+
+export const OFFICIAL_DEGREE_HIGHLIGHTS = [
+  {
+    id: 1,
+    title: 'Degree from Top-Ranked University',
+    description:
+      "Get a high-stature degree on completion of your LPU Online program from India's NAAC Grade A++ accredited university (3.68 / 4.00).",
+  },
+  {
+    id: 2,
+    title: 'Universally Accepted & Recognized',
+    description:
+      'The degree is duly Entitled by UGC – Distance Education Bureau (DEB) and is recognized by World Education Services (WES) for higher study and global careers in Canada, USA, and beyond.',
+  },
+  {
+    id: 3,
+    title: 'No Difference From Campus Program Degree',
+    description:
+      'Treated at par with regular on-campus degrees by employers, universities, and government bodies under UGC (ODL & Online Programmes) Regulations.',
+  },
+];
+
+export function getOfficialWhyLpuReasons(programTitle: string, shortCode: string) {
+  return [
+    {
+      num: '1',
+      title: 'Top-grade Curriculum & Professors',
+      description:
+        'Industry-oriented curriculum designed by experts from academia and industry and taught by highly qualified professors.',
+    },
+    {
+      num: '2',
+      title: 'Best LMS with Rich Interactive Features',
+      description:
+        'Empowered Learning Management System with an advanced mobile app, e-library, and recorded lecture archives.',
+    },
+    {
+      num: '3',
+      title: 'Master Classes and Guest Lectures led by Industry Experts',
+      description:
+        'Specially organized Master Classes and Guest Lectures by senior industry leaders to share real-world insights.',
+    },
+    {
+      num: '4',
+      title: 'Placements & Other Career Support',
+      description:
+        'Placement Enhancement Program (PEP), mock interviews, CV clinics, and virtual placement drives aligned to career goals.',
+    },
+    {
+      num: '5',
+      title: `Full-fledged Online ${shortCode} Degree from NAAC A++ University`,
+      description: `Credible UGC-Entitled ${programTitle} degree from India's top-ranked university holding NAAC Grade A++ (3.68 / 4.00).`,
+    },
+  ];
+}
+
+export const OFFICIAL_PROGRAM_USPS = [
+  {
+    title: 'UGC-Entitled & Nationally Ranked',
+    description:
+      'Ranked 4th in India in WURI 2026 & THE World University Rankings 2027, with NAAC Grade A++ accreditation.',
+  },
+  {
+    title: 'Live Weekend Faculty Classes',
+    description:
+      'Learn directly through interactive weekend lectures by experienced LPU faculty—without pausing your career.',
+  },
+  {
+    title: 'Draw Your Own Exam Datesheet',
+    description:
+      'Schedule online proctored examinations across flexible date and time windows right inside the LPU e-Connect LMS.',
+  },
+  {
+    title: '400+ Hours Recorded Video Archive',
+    description:
+      'Revisit concepts anytime with structured HD video lectures, downloadable slides, and continuous assessment quizzes.',
+  },
+  {
+    title: 'Placement Enhancement Program (PEP)',
+    description:
+      'Dedicated aptitude, soft skills, mock interviews, and recruiter virtual drives supported by 2,000+ hiring partners.',
+  },
+  {
+    title: 'LinkedIn Learning & E-Resources',
+    description:
+      'Explore 10,000+ industry-led certifications alongside peer-reviewed e-journals, case studies, and mentorship clinics.',
+  },
+];
+
+export const OFFICIAL_PROGRAM_FAQS = [
+  {
+    q: 'Is the LPU Online degree valid for government jobs and higher studies like PhD?',
+    a: 'Yes. Degrees awarded through LPU Online are UGC-DEB Entitled (with MBA and MCA aligned with AICTE standards) and are treated at par with regular on-campus degrees for employment, government recruitment, and doctoral/higher education.',
+  },
+  {
+    q: 'Is it compulsory to specify the mode of study on the final degree or marksheet?',
+    a: 'Yes, as per University Grants Commission (UGC) regulations, Higher Educational Institutions transparently mention the "Mode of Delivery" on the reverse side of the degree/marksheet issued under ODL/Online mode.',
+  },
+  {
+    q: 'How are Online exams conducted? Do I need to travel to campus?',
+    a: 'Exams are conducted 100% Online under AI & live remote proctoring. Using the "Draw Your Datesheet" feature on the LMS, you choose convenient examination dates and slots from home.',
+  },
+  {
+    q: 'What placement support does LPU Online provide?',
+    a: 'LPU Online delivers a structured Placement Enhancement Program (PEP) covering aptitude, reasoning, interview preparation, CV building, mock interviews, and announcements for virtual placement drives via LMS and 01824-520500.',
+  },
+  {
+    q: 'Are No-Cost EMI and Student Grants available?',
+    a: 'Yes. Eligible applicants can avail of the 20% Institutional Student Grant / fee waiver, No-Cost EMI plans (6 to 24 months), Lump-Sum savings, and the 100% Jai Jawan Scholarship for Defence & CAPF personnel.',
+  },
+];
+

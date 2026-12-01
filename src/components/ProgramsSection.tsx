@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Eye,
 } from 'lucide-react';
 import {
   PROGRAMS,
@@ -582,13 +583,22 @@ export const ProgramsSection: React.FC<ProgramsSectionProps> = ({
                             </div>
                           </div>
 
-                          <div className="mt-5 pt-1">
+                          <div className="mt-5 pt-1 flex items-center gap-2.5">
                             <button
                               type="button"
                               onClick={() => onApplyClick(item.programId)}
-                              className="w-full py-2.5 px-4 bg-[#F58220] hover:bg-[#e07012] text-white font-semibold text-[15px] rounded-lg transition-colors cursor-pointer"
+                              className="flex-1 py-2.5 px-3 bg-[#F58220] hover:bg-[#e07012] text-white font-semibold text-[14px] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                             >
                               Apply Now
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleInspectProgram(item.programId)}
+                              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 bg-white hover:bg-orange-50/60 text-zinc-800 hover:text-[#F58220] border border-zinc-300 hover:border-[#F58220] font-semibold text-[14px] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              aria-label={`View details for ${item.title}`}
+                            >
+                              <Eye className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              <span>View Details</span>
                             </button>
                           </div>
                         </div>

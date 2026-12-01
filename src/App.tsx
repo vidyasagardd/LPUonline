@@ -623,6 +623,7 @@ export default function App() {
         {routeInfo.type === 'program' ? (
           <>
             <ProgramLandingPage
+              key={routeInfo.program.id}
               program={routeInfo.program}
               onNavigate={navigateTo}
               onApplyClick={(id, mode) =>
