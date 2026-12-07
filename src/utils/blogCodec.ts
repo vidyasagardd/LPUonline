@@ -43,21 +43,79 @@ export function slugifyValue(raw: string): string {
     .replace(/-+/g, '-');
 }
 
+function decodeHtmlEntitiesForSchemeCheck(value: string): string {
+  return value
+    .replace(/&#(\d+);?/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n');
+}
+
+function isAllowedHrefOrSrc(rawUrl: string, allowRasterDataImage: boolean): boolean {
+  const decoded = decodeHtmlEntitiesForSchemeCheck(rawUrl || '')
+    .replace(/[\u0000-\u0020\u007f]+/g, '')
+    .trim();
+  if (!decoded) return false;
+  if (decoded.startsWith('//')) return false;
+  if (decoded.startsWith('/') || decoded.startsWith('#')) return true;
+
+  const lower = decoded.toLowerCase();
+  if (
+    lower.startsWith('http://') ||
+    lower.startsWith('https://') ||
+    (!allowRasterDataImage && (lower.startsWith('mailto:') || lower.startsWith('tel:')))
+  ) {
+    return true;
+  }
+
+  if (
+    allowRasterDataImage &&
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(decoded)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function stripUnsafeHtmlTags(html: string): string {
   if (!html) return '';
   let clean = html
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
-    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<object[\s\S]*?>[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed[\s\S]*?>/gi, '')
-    .replace(/<form[\s\S]*?>[\s\S]*?<\/form>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    // Remove executable, active, metadata, and foreign-namespace subtrees
+    .replace(/<\s*(script|style|iframe|object|embed|applet|svg|math|template|noscript|form|base|meta|link)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|style|iframe|object|embed|applet|svg|math|template|noscript|form|base|meta|link)\b[^>]*\/?\s*>/gi, '')
+    // Remove HTML comments except none left at this layer (meta envelope already stripped beforehand)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    // Strip inline JS event handlers (quoted, unquoted, or spaced) and dangerous attributes
+    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s+(srcdoc|formaction|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
-  // Neutralize javascript: or data:text/html schemes in href/src attributes
+  // Neutralize unsafe URI schemes in quoted/unquoted href & src attributes
   clean = clean.replace(
-    /\s(href|src)\s*=\s*(["'])\s*(javascript:|vbscript:|data:text\/html)[\s\S]*?\2/gi,
-    ' $1="#"'
+    /<\s*([a-z0-9]+)([^>]*?)>/gi,
+    (fullTag, tagName: string, rawAttrs: string) => {
+      const lowerTag = tagName.toLowerCase();
+      const updatedAttrs = rawAttrs.replace(
+        /\s(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+        (_attrMatch, attrName: string, dq?: string, sq?: string, uq?: string) => {
+          const val = dq ?? sq ?? uq ?? '';
+          const allowRasterData =
+            lowerTag === 'img' && attrName.toLowerCase() === 'src';
+          if (isAllowedHrefOrSrc(val, allowRasterData)) {
+            return ` ${attrName.toLowerCase()}="${val.replace(/"/g, '&quot;')}"`;
+          }
+          return ` ${attrName.toLowerCase()}="#"`;
+        }
+      );
+      return `<${tagName}${updatedAttrs}>`;
+    }
   );
   return clean;
 }
@@ -357,6 +415,14 @@ export const DEFAULT_CMS_TAXONOMY: CmsTaxonomyBundle = {
   },
 };
 
+function sanitizeTrackingTagValue(value: string | undefined, maxLen = 200): string {
+  return String(value || '')
+    .replace(/[\r\n\x00-\x1f\x7f[\]|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 export function formatLeadTrackingMessage(input: {
   universityName: string;
   universitySlug: string;
@@ -369,20 +435,20 @@ export function formatLeadTrackingMessage(input: {
   notes?: string;
 }): string {
   const parts = [
-    `[University: ${input.universityName}]`,
-    `[Website: ${input.universitySlug}]`,
-    `[Source Type: ${input.sourceType}]`,
-    `[Form: ${input.formName}]`,
-    `[Page: ${input.sourcePage}]`,
-    `[URL: ${input.sourceUrl}]`,
+    `[University: ${sanitizeTrackingTagValue(input.universityName, 120)}]`,
+    `[Website: ${sanitizeTrackingTagValue(input.universitySlug, 40)}]`,
+    `[Source Type: ${sanitizeTrackingTagValue(input.sourceType, 40)}]`,
+    `[Form: ${sanitizeTrackingTagValue(input.formName, 120)}]`,
+    `[Page: ${sanitizeTrackingTagValue(input.sourcePage, 200)}]`,
+    `[URL: ${sanitizeTrackingTagValue(input.sourceUrl, 300)}]`,
   ];
   if (input.sourceBlogTitle) {
-    parts.push(
-      `[Blog: ${input.sourceBlogTitle} (${input.sourceBlogSlug || ''})]`
-    );
+    const safeTitle = sanitizeTrackingTagValue(input.sourceBlogTitle, 180);
+    const safeSlug = sanitizeTrackingTagValue(input.sourceBlogSlug, 120);
+    parts.push(`[Blog: ${safeTitle} (${safeSlug})]`);
   }
   if (input.notes?.trim()) {
-    parts.push(`Notes: ${input.notes.trim()}`);
+    parts.push(`Notes: ${sanitizeTrackingTagValue(input.notes, 300)}`);
   }
   return parts.join(' | ');
 }

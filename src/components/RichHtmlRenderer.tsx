@@ -41,15 +41,32 @@ const ALLOWED_TAGS = new Set([
   'div',
 ]);
 
-function isSafeUrl(url: string, allowRelativePath = true): boolean {
-  const trimmed = (url || '').trim();
-  if (!trimmed) return false;
-  if (allowRelativePath && (trimmed.startsWith('/') || trimmed.startsWith('#'))) {
-    return !trimmed.startsWith('//');
+function isSafeUrl(
+  url: string,
+  allowRelativePath = true,
+  options: { allowRasterDataImage?: boolean; allowMailTel?: boolean } = {}
+): boolean {
+  const normalized = (url || '').replace(/[\u0000-\u0020\u007f]+/g, '').trim();
+  if (!normalized) return false;
+  if (allowRelativePath && (normalized.startsWith('/') || normalized.startsWith('#'))) {
+    return !normalized.startsWith('//');
+  }
+  if (
+    options.allowRasterDataImage &&
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(normalized)
+  ) {
+    return true;
   }
   try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    const parsed = new URL(normalized);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return true;
+    if (
+      options.allowMailTel &&
+      (parsed.protocol === 'mailto:' || parsed.protocol === 'tel:')
+    ) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -101,7 +118,8 @@ function domNodeToReact(
   );
 
   const alignStyle = getSafeTextAlign(el.getAttribute('style') || '');
-  const idAttr = el.getAttribute('id') || undefined;
+  const rawId = el.getAttribute('id') || '';
+  const idAttr = rawId ? rawId.replace(/[^a-zA-Z0-9_-]/g, '') || undefined : undefined;
 
   switch (tag) {
     case 'h2':
@@ -202,7 +220,7 @@ function domNodeToReact(
       );
     case 'a': {
       const rawHref = el.getAttribute('href') || '#';
-      const safeHref = isSafeUrl(rawHref, true) ? rawHref : '#';
+      const safeHref = isSafeUrl(rawHref, true, { allowMailTel: true }) ? rawHref : '#';
       const isExternal = safeHref.startsWith('http');
       return (
         <a
@@ -218,7 +236,7 @@ function domNodeToReact(
     }
     case 'img': {
       const rawSrc = el.getAttribute('src') || '';
-      if (!isSafeUrl(rawSrc, true)) return null;
+      if (!isSafeUrl(rawSrc, true, { allowRasterDataImage: true })) return null;
       const alt = el.getAttribute('alt') || 'LPU Online Article Visual';
       const title = el.getAttribute('title') || undefined;
       return (
@@ -227,6 +245,8 @@ function domNodeToReact(
             src={rawSrc}
             alt={alt}
             title={title}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="w-full rounded-xl border border-zinc-200 object-cover max-h-[460px]"
           />

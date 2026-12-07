@@ -65,7 +65,7 @@ export function applyRouteSeo(config: PageSeoConfig) {
   const effectiveOgTitle = config.ogTitle?.trim() || config.title;
   const effectiveOgDescription = config.ogDescription?.trim() || config.description;
   const effectiveImage =
-    config.image || `${window.location.origin}/assets/aistudio/image_8853e130.png`;
+    config.image || `${window.location.origin}/assets/lpu-ref/hero-campus.webp`;
 
   document.title = config.title;
 

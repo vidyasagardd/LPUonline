@@ -107,6 +107,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <img
                 src="/assets/aistudio/image_d7806500.png"
                 alt="LPU Online — Same Degree, Now Online. Entitled by UGC | NAAC Grade A++"
+                width={687}
+                height={122}
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="h-[46px] sm:h-[58px] lg:h-[62px] w-auto object-contain select-none"
               />

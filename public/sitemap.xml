@@ -1,48 +1,41 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>/</loc>
+    <loc>https://lpuadmission.online/</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>/blogs</loc>
+    <loc>https://lpuadmission.online/blogs</loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
-  <!-- Programs Landing Pages -->
-  <url><loc>/programs/mba</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/programs/mca</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/programs/msc-ds</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/programs/mcom</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/programs/msc-math</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/programs/ma-english</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/programs/bba</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/programs/bca</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/programs/ba</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/programs/dba</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
-  <url><loc>/programs/dca</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
-  <!-- Admissions Landing Pages -->
-  <url><loc>/admissions/post-graduate-admissions</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/admissions/under-graduate-admissions</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/admissions/diploma-admissions</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/international-applicants</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/jai-jawan-scholarship</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/admissions/alumni</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/download-prospectus</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/why-lpu-online</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/how-to-apply</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/admissions/important-dates</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>/admissions/faq</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/deb-id-generation</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/approval-and-recognitions</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/placement-support</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/admissions/jobs-at-lpuonline</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>/admissions/contact-us</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>/admissions/convocation</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <!-- Editorial SEO Blogs -->
-  <url><loc>/blogs/online-mba-international-business-duration-fees-study-mode</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/blogs/online-vs-regular-mba-ugc-equivalence-degree-validity-2026</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/blogs/how-to-generate-ugc-deb-id-for-online-admissions-step-by-step</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>/blogs/lpu-online-mca-cloud-ai-cybersecurity-career-scope-2026</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/programs/mba</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/programs/mca</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/programs/msc-ds</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/programs/mcom</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/programs/msc-math</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/programs/ma-english</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/programs/bba</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/programs/bca</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/programs/ba</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/programs/dba</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://lpuadmission.online/programs/dca</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/post-graduate-admissions</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/under-graduate-admissions</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/diploma-admissions</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/international-applicants</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/jai-jawan-scholarship</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/alumni</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/download-prospectus</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/why-lpu-online</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/how-to-apply</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/important-dates</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/faq</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/deb-id-generation</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/approval-and-recognitions</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/placement-support</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/jobs-at-lpuonline</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/contact-us</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://lpuadmission.online/admissions/convocation</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
 </urlset>

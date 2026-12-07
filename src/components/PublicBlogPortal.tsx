@@ -234,6 +234,7 @@ export const PublicBlogPortal: React.FC<PublicBlogPortalProps> = ({
                   src={activePost.featuredImage}
                   alt={activePost.imageAlt || activePost.title}
                   title={activePost.imageTitle || activePost.title}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full rounded-xl border border-zinc-200 object-cover max-h-[440px]"
                 />
@@ -382,6 +383,8 @@ export const PublicBlogPortal: React.FC<PublicBlogPortalProps> = ({
                 <img
                   src={authorObj.avatarUrl || '/assets/lpu-ref/master-1.webp'}
                   alt={authorObj.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-12 h-12 rounded-full object-cover border border-zinc-200 shrink-0"
                 />
                 <div>
@@ -444,6 +447,8 @@ export const PublicBlogPortal: React.FC<PublicBlogPortalProps> = ({
                         <img
                           src={rel.featuredImage}
                           alt={rel.imageAlt || rel.title}
+                          loading="lazy"
+                          decoding="async"
                           className="w-16 h-12 rounded object-cover border border-zinc-200 shrink-0"
                         />
                         <div className="min-w-0">
@@ -569,6 +574,7 @@ export const PublicBlogPortal: React.FC<PublicBlogPortalProps> = ({
                     <img
                       src={featuredPost.featuredImage}
                       alt={featuredPost.imageAlt || featuredPost.title}
+                      decoding="async"
                       className="w-full h-64 lg:h-full object-cover"
                     />
                   </div>
@@ -630,6 +636,8 @@ export const PublicBlogPortal: React.FC<PublicBlogPortalProps> = ({
                           <img
                             src={post.featuredImage}
                             alt={post.imageAlt || post.title}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-48 object-cover border-b border-zinc-200"
                           />
                         </button>

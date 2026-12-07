@@ -1,31 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { ProgramsSection } from './components/ProgramsSection';
 import { LmsAndFacultySection } from './components/LmsAndFacultySection';
 import { OutcomesAndCareersSection } from './components/OutcomesAndCareersSection';
 import { AdmissionsAndFooter } from './components/AdmissionsAndFooter';
-import { ProgramLandingPage } from './components/ProgramLandingPage';
-import { AdmissionLandingPage } from './components/AdmissionLandingPage';
-import { PublicBlogPortal } from './components/PublicBlogPortal';
 import { FloatingContactWidget } from './components/FloatingContactWidget';
-import { AdminLoginView } from './components/admin/AdminLoginView';
-import { AdminLayout, type AdminRouteKey } from './components/admin/AdminLayout';
-import { AdminDashboardView } from './components/admin/AdminDashboardView';
-import { AdminBlogsView } from './components/admin/AdminBlogsView';
-import { AdminBlogEditorView } from './components/admin/AdminBlogEditorView';
-import { AdminTaxonomiesAndMedia } from './components/admin/AdminTaxonomiesAndMedia';
-import { AdminLeadsView } from './components/admin/AdminLeadsView';
-import {
-  ApplicationModal,
-  type ApplicationModalLeadContext,
-  CompareModal,
-  LmsTourModal,
-  ProgramDetailModal,
-  StudentLoginModal,
-  type SubmittedApplication,
-  UgcNoticeModal,
+import type {
+  ApplicationModalLeadContext,
+  SubmittedApplication,
 } from './components/Modals';
+import type { AdminRouteKey } from './components/admin/AdminLayout';
 import { PROGRAMS, type ProgramItem } from './data/lpuData';
 import { ADMISSION_PAGES } from './data/pagesData';
 import { supabase } from './lib/supabase';
@@ -36,6 +21,83 @@ import {
 import type { CmsAuthor, CmsBlogPost, CmsCategory } from './types/cms';
 import { DEFAULT_CMS_TAXONOMY } from './utils/blogCodec';
 import { applyRouteSeo, buildCmsBlogPostJsonLd } from './utils/seo';
+
+const ProgramLandingPage = lazy(() =>
+  import('./components/ProgramLandingPage').then((m) => ({
+    default: m.ProgramLandingPage,
+  }))
+);
+const AdmissionLandingPage = lazy(() =>
+  import('./components/AdmissionLandingPage').then((m) => ({
+    default: m.AdmissionLandingPage,
+  }))
+);
+const PublicBlogPortal = lazy(() =>
+  import('./components/PublicBlogPortal').then((m) => ({
+    default: m.PublicBlogPortal,
+  }))
+);
+
+const AdminLoginView = lazy(() =>
+  import('./components/admin/AdminLoginView').then((m) => ({
+    default: m.AdminLoginView,
+  }))
+);
+const AdminLayout = lazy(() =>
+  import('./components/admin/AdminLayout').then((m) => ({
+    default: m.AdminLayout,
+  }))
+);
+const AdminDashboardView = lazy(() =>
+  import('./components/admin/AdminDashboardView').then((m) => ({
+    default: m.AdminDashboardView,
+  }))
+);
+const AdminBlogsView = lazy(() =>
+  import('./components/admin/AdminBlogsView').then((m) => ({
+    default: m.AdminBlogsView,
+  }))
+);
+const AdminBlogEditorView = lazy(() =>
+  import('./components/admin/AdminBlogEditorView').then((m) => ({
+    default: m.AdminBlogEditorView,
+  }))
+);
+const AdminTaxonomiesAndMedia = lazy(() =>
+  import('./components/admin/AdminTaxonomiesAndMedia').then((m) => ({
+    default: m.AdminTaxonomiesAndMedia,
+  }))
+);
+const AdminLeadsView = lazy(() =>
+  import('./components/admin/AdminLeadsView').then((m) => ({
+    default: m.AdminLeadsView,
+  }))
+);
+
+const ProgramDetailModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.ProgramDetailModal }))
+);
+const ApplicationModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.ApplicationModal }))
+);
+const UgcNoticeModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.UgcNoticeModal }))
+);
+const StudentLoginModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.StudentLoginModal }))
+);
+const LmsTourModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.LmsTourModal }))
+);
+const CompareModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.CompareModal }))
+);
+
+const RouteLoadingFallback = () => (
+  <div className="min-h-[45vh] flex items-center justify-center text-sm text-zinc-500">
+    Loading LPU Online...
+  </div>
+);
 
 const STORAGE_SHORTLIST_KEY = 'lpu_online_shortlist_v1';
 const STORAGE_APPS_KEY = 'lpu_online_applications_v1';
@@ -66,7 +128,7 @@ export default function App() {
   const [lmsTourOpen, setLmsTourOpen] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
 
-  // Public Blogs State (strictly fetched from /api/public/blogs -> Supabase website_id='lpu')
+  // Public Blogs State (fetched on demand when browsing /blogs* or refreshed after admin updates)
   const [publicPosts, setPublicPosts] = useState<CmsBlogPost[]>([]);
   const [publicCategories, setPublicCategories] = useState<CmsCategory[]>(
     DEFAULT_CMS_TAXONOMY.categories
@@ -74,7 +136,8 @@ export default function App() {
   const [publicAuthors, setPublicAuthors] = useState<CmsAuthor[]>(
     DEFAULT_CMS_TAXONOMY.authors
   );
-  const [blogsLoading, setBlogsLoading] = useState(true);
+  const [blogsLoading, setBlogsLoading] = useState(false);
+  const blogsFetchedRef = useRef(false);
 
   // Protected Admin Session & Editing State
   const [adminChecking, setAdminChecking] = useState(false);
@@ -119,6 +182,7 @@ export default function App() {
     setBlogsLoading(true);
     try {
       const res = await fetchPublicPublishedBlogs();
+      blogsFetchedRef.current = true;
       setPublicPosts(res.posts || []);
       if (res.taxonomy?.categories?.length) {
         setPublicCategories(res.taxonomy.categories);
@@ -132,10 +196,6 @@ export default function App() {
       setBlogsLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    reloadPublicBlogs();
-  }, [reloadPublicBlogs]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -214,6 +274,13 @@ export default function App() {
 
     return { type: 'not-found' as const };
   }, [currentPath]);
+
+  // Fetch public blogs strictly on /blogs* visits (never blocking homepage LCP)
+  useEffect(() => {
+    if (routeInfo.type === 'blog' && !blogsFetchedRef.current) {
+      reloadPublicBlogs();
+    }
+  }, [routeInfo.type, reloadPublicBlogs]);
 
   // Verify admin session strictly when visiting /admin/*
   useEffect(() => {
@@ -494,18 +561,68 @@ export default function App() {
 
     if (!adminEmail || routeInfo.adminKey === 'login') {
       if (adminEmail && routeInfo.adminKey === 'login') {
-        // Already authenticated -> move directly into Admin Dashboard
         return (
-          <AdminLayout
-            activeKey="dashboard"
-            adminEmail={adminEmail}
-            onNavigateAdmin={(path) => {
-              if (path === '/admin/blog-editor') setEditingPost(null);
-              navigateTo(path);
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <AdminLayout
+              activeKey="dashboard"
+              adminEmail={adminEmail}
+              onNavigateAdmin={(path) => {
+                if (path === '/admin/blog-editor') setEditingPost(null);
+                navigateTo(path);
+              }}
+              onViewWebsite={() => navigateTo('/')}
+              onLogout={handleAdminLogout}
+            >
+              <AdminDashboardView
+                onNavigateAdmin={(path) => {
+                  if (path === '/admin/blog-editor') setEditingPost(null);
+                  navigateTo(path);
+                }}
+                onEditBlog={(post) => {
+                  setEditingPost(post);
+                  navigateTo('/admin/blog-editor');
+                }}
+              />
+            </AdminLayout>
+          </Suspense>
+        );
+      }
+
+      return (
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <AdminLoginView
+            onSuccess={(verifiedEmail) => {
+              setAdminEmail(verifiedEmail);
+              navigateTo('/admin');
             }}
-            onViewWebsite={() => navigateTo('/')}
-            onLogout={handleAdminLogout}
-          >
+            onBackToSite={() => navigateTo('/')}
+          />
+        </Suspense>
+      );
+    }
+
+    const activeAdminKey = routeInfo.adminKey as AdminRouteKey;
+
+    return (
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <AdminLayout
+          activeKey={activeAdminKey}
+          pageTitle={
+            activeAdminKey === 'blog-editor'
+              ? editingPost
+                ? 'Edit Blog'
+                : 'New Blog'
+              : undefined
+          }
+          adminEmail={adminEmail}
+          onNavigateAdmin={(path) => {
+            if (path === '/admin/blog-editor') setEditingPost(null);
+            navigateTo(path);
+          }}
+          onViewWebsite={() => navigateTo('/')}
+          onLogout={handleAdminLogout}
+        >
+          {activeAdminKey === 'dashboard' && (
             <AdminDashboardView
               onNavigateAdmin={(path) => {
                 if (path === '/admin/blog-editor') setEditingPost(null);
@@ -516,92 +633,47 @@ export default function App() {
                 navigateTo('/admin/blog-editor');
               }}
             />
-          </AdminLayout>
-        );
-      }
+          )}
 
-      return (
-        <AdminLoginView
-          onSuccess={(verifiedEmail) => {
-            setAdminEmail(verifiedEmail);
-            navigateTo('/admin');
-          }}
-          onBackToSite={() => navigateTo('/')}
-        />
-      );
-    }
+          {activeAdminKey === 'blogs' && (
+            <AdminBlogsView
+              onNewBlog={() => {
+                setEditingPost(null);
+                navigateTo('/admin/blog-editor');
+              }}
+              onEditBlog={(post) => {
+                setEditingPost(post);
+                navigateTo('/admin/blog-editor');
+              }}
+              onPostsUpdated={reloadPublicBlogs}
+            />
+          )}
 
-    const activeAdminKey = routeInfo.adminKey as AdminRouteKey;
+          {activeAdminKey === 'blog-editor' && (
+            <AdminBlogEditorView
+              key={editingPost?.id || 'new-post'}
+              initialPost={editingPost}
+              onBack={() => {
+                setEditingPost(null);
+                navigateTo('/admin/blogs');
+              }}
+              onSaved={(savedPost) => {
+                setEditingPost(savedPost);
+                reloadPublicBlogs();
+              }}
+            />
+          )}
 
-    return (
-      <AdminLayout
-        activeKey={activeAdminKey}
-        pageTitle={
-          activeAdminKey === 'blog-editor'
-            ? editingPost
-              ? 'Edit Blog'
-              : 'New Blog'
-            : undefined
-        }
-        adminEmail={adminEmail}
-        onNavigateAdmin={(path) => {
-          if (path === '/admin/blog-editor') setEditingPost(null);
-          navigateTo(path);
-        }}
-        onViewWebsite={() => navigateTo('/')}
-        onLogout={handleAdminLogout}
-      >
-        {activeAdminKey === 'dashboard' && (
-          <AdminDashboardView
-            onNavigateAdmin={(path) => {
-              if (path === '/admin/blog-editor') setEditingPost(null);
-              navigateTo(path);
-            }}
-            onEditBlog={(post) => {
-              setEditingPost(post);
-              navigateTo('/admin/blog-editor');
-            }}
-          />
-        )}
+          {(activeAdminKey === 'categories' ||
+            activeAdminKey === 'authors' ||
+            activeAdminKey === 'media' ||
+            activeAdminKey === 'settings') && (
+            <AdminTaxonomiesAndMedia section={activeAdminKey} />
+          )}
 
-        {activeAdminKey === 'blogs' && (
-          <AdminBlogsView
-            onNewBlog={() => {
-              setEditingPost(null);
-              navigateTo('/admin/blog-editor');
-            }}
-            onEditBlog={(post) => {
-              setEditingPost(post);
-              navigateTo('/admin/blog-editor');
-            }}
-            onPostsUpdated={reloadPublicBlogs}
-          />
-        )}
-
-        {activeAdminKey === 'blog-editor' && (
-          <AdminBlogEditorView
-            key={editingPost?.id || 'new-post'}
-            initialPost={editingPost}
-            onBack={() => {
-              setEditingPost(null);
-              navigateTo('/admin/blogs');
-            }}
-            onSaved={(savedPost) => {
-              setEditingPost(savedPost);
-              reloadPublicBlogs();
-            }}
-          />
-        )}
-
-        {(activeAdminKey === 'categories' ||
-          activeAdminKey === 'authors' ||
-          activeAdminKey === 'media' ||
-          activeAdminKey === 'settings') && (
-          <AdminTaxonomiesAndMedia section={activeAdminKey} />
-        )}
-
-        {activeAdminKey === 'leads' && <AdminLeadsView />}
-      </AdminLayout>
+          {activeAdminKey === 'leads' && <AdminLeadsView />}
+        </AdminLayout>
+      </Suspense>
     );
   }
 
@@ -609,7 +681,7 @@ export default function App() {
   // PUBLIC LPU ONLINE WEBSITE ROUTES
   // =========================================================================
   return (
-    <div className="min-h-screen flex flex-col bg-white text-zinc-900">
+    <div className="min-h-screen flex flex-col bg-white text-zinc-900 overflow-x-clip">
       <Navbar
         currentPath={currentPath}
         onNavigate={navigateTo}
@@ -621,7 +693,7 @@ export default function App() {
 
       <main className="flex-1">
         {routeInfo.type === 'program' ? (
-          <>
+          <Suspense fallback={<RouteLoadingFallback />}>
             <ProgramLandingPage
               key={routeInfo.program.id}
               program={routeInfo.program}
@@ -640,9 +712,9 @@ export default function App() {
               onNavigate={navigateTo}
               compactFooterOnly
             />
-          </>
+          </Suspense>
         ) : routeInfo.type === 'admission' ? (
-          <>
+          <Suspense fallback={<RouteLoadingFallback />}>
             <AdmissionLandingPage
               page={routeInfo.page}
               onNavigate={navigateTo}
@@ -662,9 +734,9 @@ export default function App() {
               onNavigate={navigateTo}
               compactFooterOnly
             />
-          </>
+          </Suspense>
         ) : routeInfo.type === 'blog' ? (
-          <>
+          <Suspense fallback={<RouteLoadingFallback />}>
             <PublicBlogPortal
               posts={publicPosts}
               categories={publicCategories}
@@ -681,7 +753,7 @@ export default function App() {
               onNavigate={navigateTo}
               compactFooterOnly
             />
-          </>
+          </Suspense>
         ) : routeInfo.type === 'not-found' ? (
           <>
             <section className="py-20 sm:py-28 bg-white">
@@ -758,47 +830,61 @@ export default function App() {
         )}
       </main>
 
-      {/* Interactive Modals */}
-      <ProgramDetailModal
-        program={selectedProgram}
-        onClose={() => setSelectedProgram(null)}
-        onApply={(id) => handleOpenApply(id, 'standard')}
-      />
+      {/* Lazy-loaded Interactive Modals (only loaded/rendered when triggered) */}
+      <Suspense fallback={null}>
+        {selectedProgram && (
+          <ProgramDetailModal
+            program={selectedProgram}
+            onClose={() => setSelectedProgram(null)}
+            onApply={(id) => handleOpenApply(id, 'standard')}
+          />
+        )}
 
-      <ApplicationModal
-        open={applyModalOpen}
-        initialProgramId={applyProgramId}
-        initialScholarshipMode={applyScholarshipMode}
-        leadContext={applyLeadContext}
-        onClose={() => setApplyModalOpen(false)}
-        onSubmitted={handleApplicationSubmitted}
-      />
+        {applyModalOpen && (
+          <ApplicationModal
+            open={applyModalOpen}
+            initialProgramId={applyProgramId}
+            initialScholarshipMode={applyScholarshipMode}
+            leadContext={applyLeadContext}
+            onClose={() => setApplyModalOpen(false)}
+            onSubmitted={handleApplicationSubmitted}
+          />
+        )}
 
-      <UgcNoticeModal
-        open={noticeModalOpen}
-        initialTab={noticeTab}
-        onClose={() => setNoticeModalOpen(false)}
-      />
+        {noticeModalOpen && (
+          <UgcNoticeModal
+            open={noticeModalOpen}
+            initialTab={noticeTab}
+            onClose={() => setNoticeModalOpen(false)}
+          />
+        )}
 
-      <StudentLoginModal
-        open={loginModalOpen}
-        onClose={() => setLoginModalOpen(false)}
-      />
+        {loginModalOpen && (
+          <StudentLoginModal
+            open={loginModalOpen}
+            onClose={() => setLoginModalOpen(false)}
+          />
+        )}
 
-      <LmsTourModal
-        open={lmsTourOpen}
-        onClose={() => setLmsTourOpen(false)}
-      />
+        {lmsTourOpen && (
+          <LmsTourModal
+            open={lmsTourOpen}
+            onClose={() => setLmsTourOpen(false)}
+          />
+        )}
 
-      <CompareModal
-        open={compareModalOpen}
-        shortlistIds={shortlistIds}
-        onClose={() => setCompareModalOpen(false)}
-        onRemove={(id) =>
-          setShortlistIds((prev) => prev.filter((item) => item !== id))
-        }
-        onApply={(id) => handleOpenApply(id, 'standard')}
-      />
+        {compareModalOpen && (
+          <CompareModal
+            open={compareModalOpen}
+            shortlistIds={shortlistIds}
+            onClose={() => setCompareModalOpen(false)}
+            onRemove={(id) =>
+              setShortlistIds((prev) => prev.filter((item) => item !== id))
+            }
+            onApply={(id) => handleOpenApply(id, 'standard')}
+          />
+        )}
+      </Suspense>
 
       <FloatingContactWidget />
     </div>

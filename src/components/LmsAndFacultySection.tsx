@@ -6,10 +6,10 @@ import {
   Play,
   X,
 } from 'lucide-react';
-import heroWinterStudentImg from '../assets/images/hero_winter_student_1795787263439.jpg';
-import heroLinkedinLearnerImg from '../assets/images/hero_linkedin_learner_1795787263465.jpg';
-import heroJanLaptopImg from '../assets/images/hero_jan_session_laptop_1795787265091.jpg';
-import onlineLectureLaptopImg from '../assets/images/online_lecture_laptop_1795803427767.jpg';
+import heroWinterStudentImg from '../assets/images/hero_winter_student_1795787263439.webp';
+import heroLinkedinLearnerImg from '../assets/images/hero_linkedin_learner_1795787263465.webp';
+import heroJanLaptopImg from '../assets/images/hero_jan_session_laptop_1795787265091.webp';
+import onlineLectureLaptopImg from '../assets/images/online_lecture_laptop_1795803427767.webp';
 
 interface LmsAndFacultySectionProps {
   onOpenLmsTour: () => void;
@@ -245,6 +245,8 @@ export const LmsAndFacultySection: React.FC<LmsAndFacultySectionProps> = ({
                             <img
                               src={story.image}
                               alt={story.caption}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               className={`w-full h-full ${story.imageClass ?? 'object-cover'} transition-transform duration-300 group-hover:scale-[1.03]`}
                             />
@@ -393,6 +395,8 @@ export const LmsAndFacultySection: React.FC<LmsAndFacultySectionProps> = ({
                 <img
                   src={onlineLectureLaptopImg}
                   alt="Online student learning on a laptop with handwritten notes during an LPU Online professor lecture"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover object-center contrast-105 brightness-105"
                 />
@@ -423,6 +427,8 @@ export const LmsAndFacultySection: React.FC<LmsAndFacultySectionProps> = ({
                     <img
                       src={master.image}
                       alt={master.name}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />

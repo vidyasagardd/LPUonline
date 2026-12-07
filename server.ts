@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import compression from 'compression';
+import crypto from 'crypto';
 import express, { NextFunction, Request, Response } from 'express';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import fs from 'fs';
@@ -22,8 +24,13 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const WEBSITE_ID = 'lpu';
 const UNIVERSITY_NAME = 'Lovely Professional University (LPU)';
-const MASTER_ADMIN_EMAIL = 'vidyasagarchaurasiya38@gmail.com';
+const MASTER_ADMIN_EMAIL = (
+  process.env.MASTER_ADMIN_EMAIL || 'vidyasagarchaurasiya38@gmail.com'
+).toLowerCase().trim();
 const TAXONOMY_SYSTEM_SLUG = '__lpu_cms_taxonomy_v1__';
+
+const PUBLIC_CACHE_TTL_MS = 60 * 1000;
+const HEALTH_CACHE_TTL_MS = 15 * 1000;
 
 const RAW_SUPABASE_API_URL = String(
   process.env.SUPABASE_API_URL ||
@@ -50,10 +57,25 @@ const SUPABASE_PUBLISHABLE_KEY = String(
     'sb_publishable_CMtwh5gv9WGvOSKlpUylcg_jlr52Rn9'
 ).trim();
 
-const SUPABASE_LEADS_TABLE = (process.env.SUPABASE_TABLE_NAME || 'leads')
-  .replace(/[^a-zA-Z0-9_]/g, '') || 'leads';
+const SUPABASE_LEADS_TABLE =
+  (process.env.SUPABASE_TABLE_NAME || 'leads').replace(/[^a-zA-Z0-9_]/g, '') ||
+  'leads';
 
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+const CONFIGURED_APP_ORIGIN = (() => {
+  const raw = String(process.env.APP_URL || '').trim();
+  if (!raw || raw === 'MY_APP_URL') return '';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+})();
 
 const publicClient: SupabaseClient = createClient(
   SUPABASE_URL,
@@ -84,20 +106,383 @@ function getPrivilegedClient(accessToken?: string): SupabaseClient {
   return publicClient;
 }
 
-// Per-IP in-memory sliding window rate limiter for public lead submissions
-const leadRateMap = new Map<string, number[]>();
-function isLeadRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const windowMs = 10 * 60 * 1000;
-  const maxAttempts = 15;
-  const recent = (leadRateMap.get(ip) || []).filter((ts) => now - ts < windowMs);
-  if (recent.length >= maxAttempts) {
-    leadRateMap.set(ip, recent);
+// ===========================================================================
+// BOUNDED IN-MEMORY SLIDING-WINDOW RATE LIMITER
+// ===========================================================================
+function createRateLimiter(options: {
+  windowMs: number;
+  maxAttempts: number;
+  maxEntries?: number;
+}) {
+  const store = new Map<string, number[]>();
+  const maxEntries = options.maxEntries ?? 4000;
+
+  return function isRateLimited(ip: string): boolean {
+    const now = Date.now();
+    const recent = (store.get(ip) || []).filter(
+      (ts) => now - ts < options.windowMs
+    );
+
+    if (recent.length >= options.maxAttempts) {
+      store.set(ip, recent);
+      return true;
+    }
+
+    recent.push(now);
+    store.set(ip, recent);
+
+    if (store.size > maxEntries) {
+      for (const [key, timestamps] of store.entries()) {
+        if (
+          timestamps.length === 0 ||
+          now - timestamps[timestamps.length - 1] >= options.windowMs
+        ) {
+          store.delete(key);
+        }
+        if (store.size <= maxEntries * 0.8) break;
+      }
+      if (store.size > maxEntries) {
+        const oldestKey = store.keys().next().value;
+        if (oldestKey !== undefined) store.delete(oldestKey);
+      }
+    }
+
+    return false;
+  };
+}
+
+const isLeadRateLimited = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 15,
+});
+const isPublicApiRateLimited = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 180,
+});
+const isAdminApiRateLimited = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 120,
+});
+
+function getClientIp(req: Request): string {
+  const fwd = (req.headers['x-forwarded-for'] as string)
+    ?.split(',')[0]
+    ?.trim();
+  return fwd || req.ip || 'unknown';
+}
+
+// ===========================================================================
+// INPUT & BINARY VALIDATION HELPERS
+// ===========================================================================
+function sanitizePlainText(raw: unknown, maxLen: number): string {
+  return String(raw ?? '')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeImageUrlInput(raw: unknown, fallback = ''): string {
+  const value = String(raw ?? '').trim();
+  if (!value) return fallback;
+  if (value.startsWith('/') && !value.startsWith('//')) return value;
+  if (
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(
+      value
+    )
+  ) {
+    return value;
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Reject malformed/dangerous schemes
+  }
+  return fallback;
+}
+
+function sanitizeCanonicalUrlInput(raw: unknown): string {
+  const value = String(raw ?? '').trim();
+  if (!value) return '';
+  if (value.startsWith('/') && !value.startsWith('//')) return value.slice(0, 300);
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString().slice(0, 400);
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return '';
+}
+
+function hasValidImageMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  if (buffer.length < 12) return false;
+  if (mimeType === 'image/jpeg') {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (mimeType === 'image/png') {
+    return (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  }
+  if (mimeType === 'image/gif') {
+    const header = buffer.subarray(0, 6).toString('ascii');
+    return header === 'GIF87a' || header === 'GIF89a';
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
+function resolveSafeOrigin(req: Request): string {
+  if (CONFIGURED_APP_ORIGIN) return CONFIGURED_APP_ORIGIN;
+
+  const rawProto = String(
+    req.headers['x-forwarded-proto'] || req.protocol || 'https'
+  )
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+
+  const rawHost = String(
+    req.headers['x-forwarded-host'] || req.headers.host || ''
+  )
+    .split(',')[0]
+    .trim();
+
+  if (
+    rawHost &&
+    /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost) &&
+    !rawHost.includes('..')
+  ) {
+    return `${proto}://${rawHost}`;
+  }
+
+  return `http://localhost:${PORT}`;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function isOriginAllowedForMutation(req: Request): boolean {
+  const originHeader = String(req.headers.origin || '').trim();
+  if (!originHeader) {
+    // Non-browser or same-origin callers without Origin header rely on Auth JWT / rate limits
     return true;
   }
-  recent.push(now);
-  leadRateMap.set(ip, recent);
-  return false;
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(originHeader);
+  } catch {
+    return false;
+  }
+
+  const allowedHosts = new Set<string>();
+  const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (reqHost) allowedHosts.add(reqHost);
+
+  if (CONFIGURED_APP_ORIGIN) {
+    try {
+      allowedHosts.add(new URL(CONFIGURED_APP_ORIGIN).host.toLowerCase());
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (parsedOrigin.hostname === 'localhost' || parsedOrigin.hostname === '127.0.0.1') {
+    return process.env.NODE_ENV !== 'production' || allowedHosts.has(parsedOrigin.host.toLowerCase());
+  }
+
+  return allowedHosts.has(parsedOrigin.host.toLowerCase());
+}
+
+// ===========================================================================
+// IN-MEMORY TTL CACHE FOR PUBLIC BLOGS, SITEMAP & BINARY BLOG IMAGES
+// ===========================================================================
+interface CachedBlogImage {
+  buffer: Buffer;
+  contentType: string;
+  etag: string;
+}
+
+interface PublicBlogsCacheEntry {
+  posts: CmsBlogPost[];
+  taxonomy: CmsTaxonomyBundle;
+  serializedJson: string;
+  etag: string;
+  expiresAt: number;
+}
+
+let publicBlogsCache: PublicBlogsCacheEntry | null = null;
+let publicBlogsInFlight: Promise<PublicBlogsCacheEntry> | null = null;
+const publicBlogImageCache = new Map<string, CachedBlogImage>();
+const sitemapXmlCache = new Map<string, { xml: string; etag: string; expiresAt: number }>();
+
+let cachedHealthStatus: {
+  checkedAt: number;
+  dbReachable: boolean;
+  latencyMs: number;
+} = {
+  checkedAt: 0,
+  dbReachable: Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY),
+  latencyMs: 0,
+};
+
+function invalidatePublicBlogCaches() {
+  publicBlogsCache = null;
+  publicBlogsInFlight = null;
+  publicBlogImageCache.clear();
+  sitemapXmlCache.clear();
+}
+
+function storeBase64ImageInCache(
+  cacheKey: string,
+  dataUrl: string
+): boolean {
+  const match = dataUrl.match(
+    /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i
+  );
+  if (!match) return false;
+  const contentType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+  if (buffer.length === 0) return false;
+  const etag = `"${crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16)}"`;
+  publicBlogImageCache.set(cacheKey, { buffer, contentType, etag });
+  return true;
+}
+
+function slimPostForPublicDelivery(post: CmsBlogPost): CmsBlogPost {
+  const next: CmsBlogPost = { ...post };
+  const safeSlug = encodeURIComponent(post.slug);
+  let coverWasExtracted = false;
+
+  if (next.featuredImage?.startsWith('data:image/')) {
+    const ok = storeBase64ImageInCache(`${post.slug}:cover`, next.featuredImage);
+    if (ok) {
+      next.featuredImage = `/api/public/blog-image/${safeSlug}?slot=cover`;
+      coverWasExtracted = true;
+    }
+  }
+
+  if (next.ogImage?.startsWith('data:image/')) {
+    if (coverWasExtracted && post.ogImage === post.featuredImage) {
+      next.ogImage = `/api/public/blog-image/${safeSlug}?slot=cover`;
+    } else {
+      const ok = storeBase64ImageInCache(`${post.slug}:og`, next.ogImage);
+      if (ok) {
+        next.ogImage = `/api/public/blog-image/${safeSlug}?slot=og`;
+      }
+    }
+  }
+
+  // Extract inline raster data-URI images larger than 4 KB from article HTML
+  if (next.contentHtml && next.contentHtml.includes('data:image/')) {
+    let inlineIdx = 0;
+    next.contentHtml = next.contentHtml.replace(
+      /(<img\b[^>]*\bsrc\s*=\s*["'])(data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+)(["'])/gi,
+      (full, prefix: string, dataUri: string, suffix: string) => {
+        if (dataUri.length <= 4096) return full;
+        inlineIdx += 1;
+        const slot = `inline-${inlineIdx}`;
+        if (storeBase64ImageInCache(`${post.slug}:${slot}`, dataUri)) {
+          return `${prefix}/api/public/blog-image/${safeSlug}?slot=${slot}${suffix}`;
+        }
+        return full;
+      }
+    );
+  }
+
+  return next;
+}
+
+async function getPublicBlogsCached(): Promise<PublicBlogsCacheEntry> {
+  const now = Date.now();
+  if (publicBlogsCache && publicBlogsCache.expiresAt > now) {
+    return publicBlogsCache;
+  }
+  if (publicBlogsInFlight) {
+    return publicBlogsInFlight;
+  }
+
+  publicBlogsInFlight = (async () => {
+    const db = serviceClient || publicClient;
+    const [postsRes, fullTaxonomy] = await Promise.all([
+      db
+        .from('blog_posts')
+        .select('*')
+        .eq('website_id', WEBSITE_ID)
+        .eq('status', 'published')
+        .neq('slug', TAXONOMY_SYSTEM_SLUG)
+        .order('published_at', { ascending: false, nullsFirst: false }),
+      loadTaxonomyFromDb(db),
+    ]);
+
+    if (postsRes.error) {
+      throw new Error(postsRes.error.message);
+    }
+
+    const posts = (postsRes.data || [])
+      .map((row) => mapDbRowToCmsBlogPost(row))
+      .filter((post) => isPostCurrentlyPublic(post))
+      .map((post) => slimPostForPublicDelivery(post));
+
+    // Never ship heavy admin media base64 blobs on public blog feeds
+    const publicTaxonomy: CmsTaxonomyBundle = {
+      categories: fullTaxonomy.categories,
+      authors: fullTaxonomy.authors,
+      media: [],
+      settings: fullTaxonomy.settings,
+    };
+
+    const payload = { posts, taxonomy: publicTaxonomy };
+    const serializedJson = JSON.stringify(payload);
+    const etag = `"${crypto
+      .createHash('sha1')
+      .update(serializedJson)
+      .digest('hex')
+      .slice(0, 20)}"`;
+
+    const entry: PublicBlogsCacheEntry = {
+      posts,
+      taxonomy: publicTaxonomy,
+      serializedJson,
+      etag,
+      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+    };
+    publicBlogsCache = entry;
+    return entry;
+  })();
+
+  try {
+    return await publicBlogsInFlight;
+  } finally {
+    publicBlogsInFlight = null;
+  }
 }
 
 interface AuthedAdminRequest extends Request {
@@ -150,7 +535,7 @@ async function requireMasterAdmin(
       }
     }
 
-    const isConfiguredMasterEmail = email === MASTER_ADMIN_EMAIL.toLowerCase();
+    const isConfiguredMasterEmail = email === MASTER_ADMIN_EMAIL;
     if (!role && isConfiguredMasterEmail) {
       role = 'master_admin';
     }
@@ -170,8 +555,9 @@ async function requireMasterAdmin(
     };
     next();
   } catch (err) {
+    console.error('[auth] requireMasterAdmin error:', err);
     res.status(500).json({
-      error: err instanceof Error ? err.message : 'Admin verification error.',
+      error: 'Admin verification service unavailable.',
     });
   }
 }
@@ -260,6 +646,7 @@ function isPostCurrentlyPublic(post: CmsBlogPost): boolean {
 }
 
 function buildDynamicSitemapXml(posts: CmsBlogPost[], origin: string): string {
+  const safeOrigin = escapeXml(origin.replace(/\/+$/, ''));
   const staticPaths = [
     { path: '/', priority: '1.0', freq: 'daily' },
     { path: '/blogs', priority: '0.9', freq: 'daily' },
@@ -300,16 +687,16 @@ function buildDynamicSitemapXml(posts: CmsBlogPost[], origin: string): string {
         !(p.robots || '').toLowerCase().includes('noindex')
     )
     .map((p) => {
-      const lastmod = (p.updatedAt || p.publishedAt || new Date().toISOString()).slice(
-        0,
-        10
+      const lastmod = escapeXml(
+        (p.updatedAt || p.publishedAt || new Date().toISOString()).slice(0, 10)
       );
-      return `  <url>\n    <loc>${origin}/blogs/${p.slug}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
+      const safeSlug = escapeXml(encodeURIComponent(p.slug));
+      return `  <url>\n    <loc>${safeOrigin}/blogs/${safeSlug}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
     });
 
   const staticXml = staticPaths.map(
     (s) =>
-      `  <url>\n    <loc>${origin}${s.path}</loc>\n    <changefreq>${s.freq}</changefreq>\n    <priority>${s.priority}</priority>\n  </url>`
+      `  <url>\n    <loc>${safeOrigin}${escapeXml(s.path)}</loc>\n    <changefreq>${s.freq}</changefreq>\n    <priority>${s.priority}</priority>\n  </url>`
   );
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
@@ -320,19 +707,71 @@ function buildDynamicSitemapXml(posts: CmsBlogPost[], origin: string): string {
 
 async function startServer() {
   const app = express();
-  app.disable('x-powered-by');
-  app.set('trust proxy', true);
-  app.use(express.json({ limit: '8mb' }));
+  const isProd = process.env.NODE_ENV === 'production';
 
-  // Baseline HTTP security headers (iframe-compatible)
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Enable Gzip / Deflate compression across HTML, JSON, XML, CSS, and JS responses
+  app.use(compression({ threshold: 1024 }));
+
+  // Scoped JSON body parsers (strict least-privilege payload limits)
+  const json100k = express.json({ limit: '100kb' });
+  const jsonBlog = express.json({ limit: '1.5mb' });
+  const jsonUpload = express.json({ limit: '6mb' });
+
+  app.use((req, res, next) => {
+    if (req.path === '/api/admin/media/upload') {
+      jsonUpload(req, res, next);
+      return;
+    }
+    if (
+      req.path.startsWith('/api/admin/blogs') ||
+      req.path === '/api/admin/taxonomy'
+    ) {
+      jsonBlog(req, res, next);
+      return;
+    }
+    json100k(req, res, next);
+  });
+
+  // Security headers (iframe-compatible CSP + standard browser hardening)
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader(
+      'Cross-Origin-Opener-Policy',
+      'same-origin-allow-popups'
+    );
     res.setHeader(
       'Permissions-Policy',
       'camera=(), microphone=(), geolocation=()'
     );
-    const proto = req.headers['x-forwarded-proto'] || req.protocol;
+
+    const scriptSrc = isProd
+      ? "script-src 'self'"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+
+    res.setHeader(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        scriptSrc,
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' https: http: data: blob:",
+        "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join('; ')
+    );
+
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
     if (proto === 'https') {
       res.setHeader(
         'Strict-Transport-Security',
@@ -348,8 +787,27 @@ async function startServer() {
     next();
   });
 
-  app.use('/api/admin', (_req, res, next) => {
+  app.use('/api/admin', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    if (isAdminApiRateLimited(getClientIp(req))) {
+      res.status(429).json({ error: 'Too many admin requests. Please slow down.' });
+      return;
+    }
+    if (
+      ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) &&
+      !isOriginAllowedForMutation(req)
+    ) {
+      res.status(403).json({ error: 'Cross-origin mutation blocked.' });
+      return;
+    }
+    next();
+  });
+
+  app.use('/api/public', (req, res, next) => {
+    if (isPublicApiRateLimited(getClientIp(req))) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please try again shortly.' });
+      return;
+    }
     next();
   });
 
@@ -359,13 +817,48 @@ async function startServer() {
     next();
   });
 
-  app.get('/api/health', (_req, res) => {
+  // Lightweight cached Healthcheck (verifies server + Supabase connectivity with 2.5s timeout)
+  app.get('/api/health', async (_req, res) => {
+    const now = Date.now();
+    if (now - cachedHealthStatus.checkedAt > HEALTH_CACHE_TTL_MS) {
+      const started = Date.now();
+      try {
+        const dbCheck = Promise.race([
+          publicClient
+            .from('blog_posts')
+            .select('id', { head: true, count: 'exact' })
+            .eq('website_id', WEBSITE_ID)
+            .limit(1),
+          new Promise<{ error: Error }>((resolve) =>
+            setTimeout(() => resolve({ error: new Error('timeout') }), 2500)
+          ),
+        ]);
+        const result = await dbCheck;
+        cachedHealthStatus = {
+          checkedAt: Date.now(),
+          dbReachable: !result.error,
+          latencyMs: Date.now() - started,
+        };
+      } catch {
+        cachedHealthStatus = {
+          checkedAt: Date.now(),
+          dbReachable: false,
+          latencyMs: Date.now() - started,
+        };
+      }
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      status: cachedHealthStatus.dbReachable ? 'healthy' : 'degraded',
       websiteId: WEBSITE_ID,
       university: UNIVERSITY_NAME,
       supabaseConnected: Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY),
-      serviceRoleConfigured: Boolean(serviceClient),
+      dbReachable: cachedHealthStatus.dbReachable,
+      dbLatencyMs: cachedHealthStatus.latencyMs,
+      cacheWarm: Boolean(publicBlogsCache && publicBlogsCache.expiresAt > Date.now()),
+      uptimeSec: Math.round(process.uptime()),
     });
   });
 
@@ -374,6 +867,11 @@ async function startServer() {
   // ===========================================================================
   app.post('/api/leads', async (req: Request, res: Response) => {
     try {
+      if (!isOriginAllowedForMutation(req)) {
+        res.status(403).json({ ok: false, error: 'Cross-origin submission blocked.' });
+        return;
+      }
+
       const body = req.body || {};
 
       // Silent honeypot spam check
@@ -386,10 +884,7 @@ async function startServer() {
         return;
       }
 
-      const clientIp =
-        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-        req.ip ||
-        'unknown';
+      const clientIp = getClientIp(req);
       if (isLeadRateLimited(clientIp)) {
         res.status(429).json({
           ok: false,
@@ -398,26 +893,31 @@ async function startServer() {
         return;
       }
 
-      const studentName = String(body.studentName || body.name || '').trim();
-      const email = String(body.email || '').trim();
+      const studentName = sanitizePlainText(body.studentName || body.name, 120);
+      const email = sanitizePlainText(body.email, 160);
       const phone = String(body.phone || body.mobile || '').replace(/\D/g, '');
-      const course = String(body.course || 'Online MBA').trim();
-      const city = String(body.city || 'India').trim();
-      const sourceType = ['website', 'blog', 'landing_page', 'admission_page'].includes(
-        String(body.sourceType)
-      )
+      const course = sanitizePlainText(body.course || 'Online MBA', 180) || 'Online MBA';
+      const city = sanitizePlainText(body.city || 'India', 100) || 'India';
+      const sourceType = [
+        'website',
+        'blog',
+        'landing_page',
+        'admission_page',
+      ].includes(String(body.sourceType))
         ? String(body.sourceType)
         : 'website';
-      const sourcePage = String(body.sourcePage || '/').slice(0, 200);
-      const sourceUrl = String(body.sourceUrl || '').slice(0, 500);
+      const sourcePage = sanitizePlainText(body.sourcePage || '/', 200) || '/';
+      const sourceUrl = sanitizeCanonicalUrlInput(body.sourceUrl);
       const sourceBlogTitle = body.sourceBlogTitle
-        ? String(body.sourceBlogTitle).slice(0, 240)
+        ? sanitizePlainText(body.sourceBlogTitle, 240)
         : undefined;
       const sourceBlogSlug = body.sourceBlogSlug
-        ? String(body.sourceBlogSlug).slice(0, 160)
+        ? slugifyValue(String(body.sourceBlogSlug)).slice(0, 160)
         : undefined;
-      const formName = String(body.formName || 'Admission Enquiry Form').slice(0, 120);
-      const notes = body.notes ? String(body.notes).slice(0, 400) : undefined;
+      const formName =
+        sanitizePlainText(body.formName || 'Admission Enquiry Form', 120) ||
+        'Admission Enquiry Form';
+      const notes = body.notes ? sanitizePlainText(body.notes, 400) : undefined;
 
       if (studentName.length < 2 || studentName.length > 120) {
         res.status(400).json({ ok: false, error: 'Please provide a valid full name.' });
@@ -449,7 +949,6 @@ async function startServer() {
 
       const db = serviceClient || publicClient;
 
-      // Attempt extended multi-university schema first; automatically fallback to core columns if un-migrated
       const extendedPayload: Record<string, unknown> = {
         name: studentName,
         student_name: studentName,
@@ -484,7 +983,6 @@ async function startServer() {
       let insertedData: { id?: string } | null = null;
       let insertErr = null;
 
-      // First try extended payload; fallback to core 6 columns if un-migrated
       const firstAttempt = await db
         .from(SUPABASE_LEADS_TABLE)
         .insert(extendedPayload)
@@ -506,13 +1004,17 @@ async function startServer() {
             .maybeSingle();
 
           if (secondAttempt.error) {
-            const minimalAttempt = await db.from(SUPABASE_LEADS_TABLE).insert(corePayload);
+            const minimalAttempt = await db
+              .from(SUPABASE_LEADS_TABLE)
+              .insert(corePayload);
             insertErr = minimalAttempt.error;
           } else {
             insertedData = secondAttempt.data;
           }
         } else {
-          const minimalAttempt = await db.from(SUPABASE_LEADS_TABLE).insert(corePayload);
+          const minimalAttempt = await db
+            .from(SUPABASE_LEADS_TABLE)
+            .insert(corePayload);
           insertErr = minimalAttempt.error;
         }
       } else {
@@ -520,14 +1022,10 @@ async function startServer() {
       }
 
       if (insertErr) {
-        const detailMsg =
-          insertErr.message ||
-          insertErr.details ||
-          insertErr.hint ||
-          (insertErr.code ? `Code ${insertErr.code}` : 'Row-level security policy or network error');
+        console.error('[leads] Supabase insert error:', insertErr.message, insertErr.code);
         res.status(500).json({
           ok: false,
-          error: `Lead database error: ${detailMsg}`,
+          error: 'Unable to submit your application right now. Please try again or call 01824-520001.',
         });
         return;
       }
@@ -543,42 +1041,73 @@ async function startServer() {
         message: 'Application saved successfully to centralized LPU Supabase database.',
       });
     } catch (err) {
+      console.error('[leads] Unexpected server error:', err);
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Unexpected server error.',
+        error: 'Unable to process submission right now. Please try again.',
       });
     }
   });
 
   // ===========================================================================
-  // PUBLIC BLOG ENDPOINTS (STRICTLY website_id = 'lpu' AND published ONLY)
+  // PUBLIC BLOG ENDPOINTS (CACHED, SLIMMED BINARY IMAGES, STRICTLY website_id='lpu')
   // ===========================================================================
-  app.get('/api/public/blogs', async (_req: Request, res: Response) => {
+  app.get('/api/public/blog-image/:slug', async (req: Request, res: Response) => {
     try {
-      const db = serviceClient || publicClient;
-      const { data, error } = await db
-        .from('blog_posts')
-        .select('*')
-        .eq('website_id', WEBSITE_ID)
-        .eq('status', 'published')
-        .neq('slug', TAXONOMY_SYSTEM_SLUG)
-        .order('published_at', { ascending: false, nullsFirst: false });
-
-      if (error) {
-        res.status(500).json({ error: error.message });
+      const slug = slugifyValue(String(req.params.slug || ''));
+      const slot = String(req.query.slot || 'cover').replace(/[^a-z0-9_-]/gi, '');
+      if (!slug || !slot || slug === TAXONOMY_SYSTEM_SLUG) {
+        res.status(404).end();
         return;
       }
 
-      const posts = (data || [])
-        .map((row) => mapDbRowToCmsBlogPost(row))
-        .filter((post) => isPostCurrentlyPublic(post));
+      const cacheKey = `${slug}:${slot}`;
+      let img = publicBlogImageCache.get(cacheKey);
+      if (!img) {
+        await getPublicBlogsCached();
+        img = publicBlogImageCache.get(cacheKey);
+      }
 
-      const taxonomy = await loadTaxonomyFromDb(db);
-      res.json({ posts, taxonomy });
+      if (!img) {
+        res.status(404).end();
+        return;
+      }
+
+      if (req.headers['if-none-match'] === img.etag) {
+        res.status(304).end();
+        return;
+      }
+
+      res.setHeader('Content-Type', img.contentType);
+      res.setHeader('ETag', img.etag);
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=86400, stale-while-revalidate=604800'
+      );
+      res.send(img.buffer);
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to load blogs.',
-      });
+      console.error('[public/blog-image] error:', err);
+      res.status(404).end();
+    }
+  });
+
+  app.get('/api/public/blogs', async (req: Request, res: Response) => {
+    try {
+      const entry = await getPublicBlogsCached();
+      res.setHeader('ETag', entry.etag);
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=60, stale-while-revalidate=300'
+      );
+      if (req.headers['if-none-match'] === entry.etag) {
+        res.status(304).end();
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.send(entry.serializedJson);
+    } catch (err) {
+      console.error('[public/blogs] error:', err);
+      res.status(500).json({ error: 'Unable to load blog articles right now.' });
     }
   });
 
@@ -590,35 +1119,31 @@ async function startServer() {
         return;
       }
 
-      const db = serviceClient || publicClient;
-      const { data, error } = await db
-        .from('blog_posts')
-        .select('*')
-        .eq('website_id', WEBSITE_ID)
-        .eq('slug', slug)
-        .eq('status', 'published')
-        .maybeSingle();
-
-      if (error) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      if (!data) {
-        res.status(404).json({ error: 'Article not found.' });
-        return;
-      }
-
-      const post = mapDbRowToCmsBlogPost(data);
-      if (!isPostCurrentlyPublic(post)) {
-        res.status(404).json({ error: 'Article not yet published.' });
+      const entry = await getPublicBlogsCached();
+      const cachedPost = entry.posts.find((p) => p.slug === slug);
+      if (cachedPost) {
+        const postEtag = `"${crypto
+          .createHash('sha1')
+          .update(`${cachedPost.id}:${cachedPost.updatedAt}`)
+          .digest('hex')
+          .slice(0, 16)}"`;
+        res.setHeader('ETag', postEtag);
+        res.setHeader(
+          'Cache-Control',
+          'public, max-age=60, stale-while-revalidate=300'
+        );
+        if (req.headers['if-none-match'] === postEtag) {
+          res.status(304).end();
+          return;
+        }
+        res.json({ post: cachedPost });
         return;
       }
 
-      res.json({ post });
+      res.status(404).json({ error: 'Article not found.' });
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to load blog article.',
-      });
+      console.error('[public/blogs/:slug] error:', err);
+      res.status(500).json({ error: 'Unable to load blog article right now.' });
     }
   });
 
@@ -627,31 +1152,55 @@ async function startServer() {
   // ===========================================================================
   app.get('/sitemap.xml', async (req: Request, res: Response) => {
     try {
-      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-      const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
-      const origin = `${proto}://${host}`;
-      const db = serviceClient || publicClient;
-      const { data } = await db
-        .from('blog_posts')
-        .select('*')
-        .eq('website_id', WEBSITE_ID)
-        .eq('status', 'published')
-        .neq('slug', TAXONOMY_SYSTEM_SLUG);
+      const origin = resolveSafeOrigin(req);
+      const now = Date.now();
+      const cached = sitemapXmlCache.get(origin);
+      if (cached && cached.expiresAt > now) {
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('ETag', cached.etag);
+        res.setHeader(
+          'Cache-Control',
+          'public, max-age=300, stale-while-revalidate=900'
+        );
+        if (req.headers['if-none-match'] === cached.etag) {
+          res.status(304).end();
+          return;
+        }
+        res.send(cached.xml);
+        return;
+      }
 
-      const posts = (data || []).map((row) => mapDbRowToCmsBlogPost(row));
-      const xml = buildDynamicSitemapXml(posts, origin);
+      const entry = await getPublicBlogsCached();
+      const xml = buildDynamicSitemapXml(entry.posts, origin);
+      const etag = `"${crypto
+        .createHash('sha1')
+        .update(xml)
+        .digest('hex')
+        .slice(0, 16)}"`;
+
+      sitemapXmlCache.set(origin, {
+        xml,
+        etag,
+        expiresAt: now + 5 * 60 * 1000,
+      });
+
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('ETag', etag);
+      res.setHeader(
+        'Cache-Control',
+        'public, max-age=300, stale-while-revalidate=900'
+      );
       res.send(xml);
-    } catch {
+    } catch (err) {
+      console.error('[sitemap.xml] error:', err);
       res.status(500).send('Unable to generate sitemap');
     }
   });
 
   app.get('/robots.txt', (req: Request, res: Response) => {
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
-    const origin = `${proto}://${host}`;
+    const origin = resolveSafeOrigin(req);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(
       [
         'User-agent: *',
@@ -690,7 +1239,6 @@ async function startServer() {
       try {
         const db = getPrivilegedClient(req.adminUser?.accessToken);
 
-        // Fetch blogs scoped strictly to website_id = 'lpu'
         const { data: blogRows, error: blogErr } = await db
           .from('blog_posts')
           .select('*')
@@ -706,7 +1254,6 @@ async function startServer() {
         const blogs = (blogRows || []).map((r) => mapDbRowToCmsBlogPost(r));
         const taxonomy = await loadTaxonomyFromDb(db);
 
-        // Fetch leads from centralized Supabase leads table
         const { data: leadRows, error: leadErr } = await db
           .from(SUPABASE_LEADS_TABLE)
           .select('*')
@@ -776,19 +1323,18 @@ async function startServer() {
         const db = getPrivilegedClient(req.adminUser?.accessToken);
         const body = req.body || {};
 
-        const title = String(body.title || '').trim();
+        const title = sanitizePlainText(body.title, 220);
         if (title.length < 4) {
           res.status(400).json({ error: 'Blog title must be at least 4 characters.' });
           return;
         }
 
-        const requestedSlug = slugifyValue(String(body.slug || title));
+        const requestedSlug = slugifyValue(String(body.slug || title)).slice(0, 120);
         if (!requestedSlug || requestedSlug === TAXONOMY_SYSTEM_SLUG) {
           res.status(400).json({ error: 'Please provide a valid URL slug.' });
           return;
         }
 
-        // Duplicate slug check strictly within website_id = 'lpu'
         const { data: existingSlug } = await db
           .from('blog_posts')
           .select('id')
@@ -801,29 +1347,51 @@ async function startServer() {
           : requestedSlug;
 
         const cleanHtml = stripUnsafeHtmlTags(String(body.contentHtml || ''));
+        const safeFeaturedImage = sanitizeImageUrlInput(
+          body.featuredImage,
+          '/assets/lpu-ref/placement-support.webp'
+        );
+        const safeOgImage = sanitizeImageUrlInput(
+          body.ogImage || safeFeaturedImage,
+          safeFeaturedImage
+        );
+
         const encodedContent = encodeContentWithMeta(cleanHtml, {
-          category: String(body.category || 'Online MBA'),
+          category: sanitizePlainText(body.category || 'Online MBA', 80),
           categorySlug: slugifyValue(String(body.category || 'Online MBA')),
-          tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
-          authorId: String(body.authorId || 'author-lpu-desk'),
-          authorName: String(body.authorName || 'LPU Editorial Desk'),
-          imageAlt: String(body.imageAlt || title),
-          imageTitle: String(body.imageTitle || title),
-          primaryKeyword: String(body.primaryKeyword || body.focusKeyword || ''),
-          robots: String(
+          tags: Array.isArray(body.tags)
+            ? body.tags.slice(0, 20).map((t: unknown) => sanitizePlainText(t, 60))
+            : [],
+          authorId: sanitizePlainText(body.authorId || 'author-lpu-desk', 80),
+          authorName: sanitizePlainText(body.authorName || 'LPU Editorial Desk', 120),
+          imageAlt: sanitizePlainText(body.imageAlt || title, 220),
+          imageTitle: sanitizePlainText(body.imageTitle || title, 220),
+          primaryKeyword: sanitizePlainText(body.primaryKeyword || body.focusKeyword || '', 120),
+          robots: sanitizePlainText(
             body.robots ||
-              (body.status === 'published' ? 'index, follow' : 'noindex, nofollow')
+              (body.status === 'published' ? 'index, follow' : 'noindex, nofollow'),
+            80
           ),
-          ogTitle: String(body.ogTitle || body.metaTitle || title),
-          ogDescription: String(body.ogDescription || body.metaDescription || body.excerpt || ''),
-          ogImage: String(body.ogImage || body.featuredImage || ''),
-          faqs: Array.isArray(body.faqs) ? body.faqs : [],
+          ogTitle: sanitizePlainText(body.ogTitle || body.metaTitle || title, 160),
+          ogDescription: sanitizePlainText(
+            body.ogDescription || body.metaDescription || body.excerpt || '',
+            320
+          ),
+          ogImage: safeOgImage,
+          faqs: Array.isArray(body.faqs) ? body.faqs.slice(0, 30) : [],
           ctaEnabled: body.ctaEnabled !== false,
-          ctaText: String(body.ctaText || 'Apply Now for LPU Online Admission'),
-          ctaCourse: String(body.ctaCourse || ''),
+          ctaText: sanitizePlainText(
+            body.ctaText || 'Apply Now for LPU Online Admission',
+            160
+          ),
+          ctaCourse: sanitizePlainText(body.ctaCourse || '', 60),
           scheduledAt: body.scheduledAt || null,
-          schemaType: body.schemaType || 'BlogPosting',
-          relatedPaths: Array.isArray(body.relatedPaths) ? body.relatedPaths : undefined,
+          schemaType: ['BlogPosting', 'Article', 'HowTo', 'NewsArticle'].includes(
+            String(body.schemaType)
+          )
+            ? body.schemaType
+            : 'BlogPosting',
+          relatedPaths: Array.isArray(body.relatedPaths) ? body.relatedPaths.slice(0, 12) : undefined,
         });
 
         const nowIso = new Date().toISOString();
@@ -840,21 +1408,24 @@ async function startServer() {
             ? body.scheduledAt
             : null;
 
-        // Strictly force website_id = 'lpu' (ignoring any client website_id)
         const coreRow = {
           website_id: WEBSITE_ID,
           title,
           slug: finalSlug,
-          excerpt: String(body.excerpt || '').trim(),
+          excerpt: sanitizePlainText(body.excerpt || '', 500),
           content: encodedContent,
-          featured_image_url: String(
-            body.featuredImage || '/assets/lpu-ref/placement-support.webp'
-          ),
+          featured_image_url: safeFeaturedImage,
           status,
-          meta_title: String(body.metaTitle || title).trim(),
-          meta_description: String(body.metaDescription || body.excerpt || '').trim(),
-          focus_keyword: String(body.focusKeyword || body.primaryKeyword || '').trim(),
-          canonical_url: String(body.canonicalUrl || '').trim(),
+          meta_title: sanitizePlainText(body.metaTitle || title, 160),
+          meta_description: sanitizePlainText(
+            body.metaDescription || body.excerpt || '',
+            320
+          ),
+          focus_keyword: sanitizePlainText(
+            body.focusKeyword || body.primaryKeyword || '',
+            120
+          ),
+          canonical_url: sanitizeCanonicalUrlInput(body.canonicalUrl),
           published_at: publishedAt,
           created_at: nowIso,
           updated_at: nowIso,
@@ -871,6 +1442,7 @@ async function startServer() {
           return;
         }
 
+        invalidatePublicBlogCaches();
         res.status(201).json({ post: mapDbRowToCmsBlogPost(inserted) });
       } catch (err) {
         res.status(500).json({
@@ -887,6 +1459,10 @@ async function startServer() {
       try {
         const db = getPrivilegedClient(req.adminUser?.accessToken);
         const postId = String(req.params.id || '').trim();
+        if (!/^[a-zA-Z0-9_-]{1,80}$/.test(postId)) {
+          res.status(400).json({ error: 'Invalid blog post identifier.' });
+          return;
+        }
         const body = req.body || {};
 
         const { data: existing, error: fetchErr } = await db
@@ -909,11 +1485,23 @@ async function startServer() {
 
         const currentMapped = mapDbRowToCmsBlogPost(existing);
         const nextTitle =
-          body.title !== undefined ? String(body.title).trim() : currentMapped.title;
+          body.title !== undefined
+            ? sanitizePlainText(body.title, 220)
+            : currentMapped.title;
+        if (nextTitle.length < 4) {
+          res.status(400).json({ error: 'Blog title must be at least 4 characters.' });
+          return;
+        }
+
         const nextSlug =
           body.slug !== undefined
-            ? slugifyValue(String(body.slug)) || currentMapped.slug
+            ? slugifyValue(String(body.slug)).slice(0, 120) || currentMapped.slug
             : currentMapped.slug;
+
+        if (nextSlug === TAXONOMY_SYSTEM_SLUG) {
+          res.status(400).json({ error: 'Reserved slug cannot be used.' });
+          return;
+        }
 
         if (nextSlug !== currentMapped.slug) {
           const { data: conflict } = await db
@@ -947,60 +1535,87 @@ async function startServer() {
         );
 
         const nextCategory =
-          body.category !== undefined ? String(body.category) : currentMapped.category;
+          body.category !== undefined
+            ? sanitizePlainText(body.category, 80)
+            : currentMapped.category;
         const nextScheduledAt =
           body.scheduledAt !== undefined ? body.scheduledAt : currentMapped.scheduledAt;
+
+        const nextFeaturedImage =
+          body.featuredImage !== undefined
+            ? sanitizeImageUrlInput(body.featuredImage, currentMapped.featuredImage)
+            : currentMapped.featuredImage;
+
+        const nextOgImage =
+          body.ogImage !== undefined
+            ? sanitizeImageUrlInput(body.ogImage, nextFeaturedImage)
+            : currentMapped.ogImage;
 
         const encodedContent = encodeContentWithMeta(cleanHtml, {
           category: nextCategory,
           categorySlug: slugifyValue(nextCategory),
-          tags: Array.isArray(body.tags) ? body.tags.map(String) : currentMapped.tags,
+          tags: Array.isArray(body.tags)
+            ? body.tags.slice(0, 20).map((t: unknown) => sanitizePlainText(t, 60))
+            : currentMapped.tags,
           authorId:
-            body.authorId !== undefined ? String(body.authorId) : currentMapped.authorId,
+            body.authorId !== undefined
+              ? sanitizePlainText(body.authorId, 80)
+              : currentMapped.authorId,
           authorName:
             body.authorName !== undefined
-              ? String(body.authorName)
+              ? sanitizePlainText(body.authorName, 120)
               : currentMapped.authorName,
           imageAlt:
-            body.imageAlt !== undefined ? String(body.imageAlt) : currentMapped.imageAlt,
+            body.imageAlt !== undefined
+              ? sanitizePlainText(body.imageAlt, 220)
+              : currentMapped.imageAlt,
           imageTitle:
             body.imageTitle !== undefined
-              ? String(body.imageTitle)
+              ? sanitizePlainText(body.imageTitle, 220)
               : currentMapped.imageTitle,
           primaryKeyword:
             body.primaryKeyword !== undefined
-              ? String(body.primaryKeyword)
+              ? sanitizePlainText(body.primaryKeyword, 120)
               : currentMapped.primaryKeyword,
           robots:
             body.robots !== undefined
-              ? String(body.robots)
+              ? sanitizePlainText(body.robots, 80)
               : nextStatus === 'published'
               ? 'index, follow'
               : 'noindex, nofollow',
           ogTitle:
-            body.ogTitle !== undefined ? String(body.ogTitle) : currentMapped.ogTitle,
+            body.ogTitle !== undefined
+              ? sanitizePlainText(body.ogTitle, 160)
+              : currentMapped.ogTitle,
           ogDescription:
             body.ogDescription !== undefined
-              ? String(body.ogDescription)
+              ? sanitizePlainText(body.ogDescription, 320)
               : currentMapped.ogDescription,
-          ogImage:
-            body.ogImage !== undefined ? String(body.ogImage) : currentMapped.ogImage,
-          faqs: Array.isArray(body.faqs) ? body.faqs : currentMapped.faqs,
+          ogImage: nextOgImage,
+          faqs: Array.isArray(body.faqs) ? body.faqs.slice(0, 30) : currentMapped.faqs,
           ctaEnabled:
             typeof body.ctaEnabled === 'boolean'
               ? body.ctaEnabled
               : currentMapped.ctaEnabled,
           ctaText:
-            body.ctaText !== undefined ? String(body.ctaText) : currentMapped.ctaText,
+            body.ctaText !== undefined
+              ? sanitizePlainText(body.ctaText, 160)
+              : currentMapped.ctaText,
           ctaCourse:
             body.ctaCourse !== undefined
-              ? String(body.ctaCourse)
+              ? sanitizePlainText(body.ctaCourse, 60)
               : currentMapped.ctaCourse,
           scheduledAt: nextScheduledAt,
-          schemaType: body.schemaType || currentMapped.schemaType || 'BlogPosting',
+          schemaType: ['BlogPosting', 'Article', 'HowTo', 'NewsArticle'].includes(
+            String(body.schemaType)
+          )
+            ? body.schemaType
+            : currentMapped.schemaType || 'BlogPosting',
           relatedPaths:
             body.relatedPaths !== undefined
-              ? body.relatedPaths
+              ? Array.isArray(body.relatedPaths)
+                ? body.relatedPaths.slice(0, 12)
+                : currentMapped.relatedPaths
               : currentMapped.relatedPaths,
         });
 
@@ -1019,29 +1634,26 @@ async function startServer() {
             slug: nextSlug,
             excerpt:
               body.excerpt !== undefined
-                ? String(body.excerpt).trim()
+                ? sanitizePlainText(body.excerpt, 500)
                 : currentMapped.excerpt,
             content: encodedContent,
-            featured_image_url:
-              body.featuredImage !== undefined
-                ? String(body.featuredImage)
-                : currentMapped.featuredImage,
+            featured_image_url: nextFeaturedImage,
             status: nextStatus,
             meta_title:
               body.metaTitle !== undefined
-                ? String(body.metaTitle).trim()
+                ? sanitizePlainText(body.metaTitle, 160)
                 : currentMapped.metaTitle,
             meta_description:
               body.metaDescription !== undefined
-                ? String(body.metaDescription).trim()
+                ? sanitizePlainText(body.metaDescription, 320)
                 : currentMapped.metaDescription,
             focus_keyword:
               body.focusKeyword !== undefined
-                ? String(body.focusKeyword).trim()
+                ? sanitizePlainText(body.focusKeyword, 120)
                 : currentMapped.focusKeyword,
             canonical_url:
               body.canonicalUrl !== undefined
-                ? String(body.canonicalUrl).trim()
+                ? sanitizeCanonicalUrlInput(body.canonicalUrl)
                 : currentMapped.canonicalUrl,
             published_at: nextPublishedAt,
             updated_at: nowIso,
@@ -1056,6 +1668,7 @@ async function startServer() {
           return;
         }
 
+        invalidatePublicBlogCaches();
         res.json({ post: mapDbRowToCmsBlogPost(updated) });
       } catch (err) {
         res.status(500).json({
@@ -1072,17 +1685,23 @@ async function startServer() {
       try {
         const db = getPrivilegedClient(req.adminUser?.accessToken);
         const postId = String(req.params.id || '').trim();
+        if (!/^[a-zA-Z0-9_-]{1,80}$/.test(postId)) {
+          res.status(400).json({ error: 'Invalid blog post identifier.' });
+          return;
+        }
 
         const { error } = await db
           .from('blog_posts')
           .delete()
           .eq('id', postId)
-          .eq('website_id', WEBSITE_ID);
+          .eq('website_id', WEBSITE_ID)
+          .neq('slug', TAXONOMY_SYSTEM_SLUG);
 
         if (error) {
           res.status(500).json({ error: error.message });
           return;
         }
+        invalidatePublicBlogCaches();
         res.json({ ok: true });
       } catch (err) {
         res.status(500).json({
@@ -1120,16 +1739,43 @@ async function startServer() {
 
         const merged: CmsTaxonomyBundle = {
           categories: Array.isArray(body.categories)
-            ? body.categories
+            ? body.categories.slice(0, 60)
             : existing.categories,
-          authors: Array.isArray(body.authors) ? body.authors : existing.authors,
-          media: Array.isArray(body.media) ? body.media : existing.media,
+          authors: Array.isArray(body.authors)
+            ? body.authors.slice(0, 60)
+            : existing.authors,
+          media: Array.isArray(body.media)
+            ? body.media.slice(0, 120)
+            : existing.media,
           settings: body.settings
-            ? { ...existing.settings, ...body.settings, websiteId: WEBSITE_ID }
+            ? {
+                websiteId: WEBSITE_ID,
+                universityName: sanitizePlainText(
+                  body.settings.universityName || existing.settings.universityName,
+                  140
+                ),
+                ctaEnabledByDefault: Boolean(body.settings.ctaEnabledByDefault),
+                defaultCtaText: sanitizePlainText(
+                  body.settings.defaultCtaText || existing.settings.defaultCtaText,
+                  160
+                ),
+                defaultCtaSubtext: sanitizePlainText(
+                  body.settings.defaultCtaSubtext || existing.settings.defaultCtaSubtext,
+                  240
+                ),
+                defaultCtaCourse: sanitizePlainText(
+                  body.settings.defaultCtaCourse ?? existing.settings.defaultCtaCourse,
+                  40
+                ),
+                defaultCanonicalBase: sanitizeCanonicalUrlInput(
+                  body.settings.defaultCanonicalBase ?? existing.settings.defaultCanonicalBase
+                ),
+              }
             : existing.settings,
         };
 
         const saved = await saveTaxonomyToDb(db, merged);
+        invalidatePublicBlogCaches();
         res.json(saved);
       } catch (err) {
         res.status(500).json({
@@ -1139,21 +1785,23 @@ async function startServer() {
     }
   );
 
-  // Media Upload (validates image MIME + size <= 4MB; uploads to Supabase Storage bucket 'blog-media' if configured)
+  // Media Upload (validates image MIME + binary magic bytes + size <= 4MB)
   app.post(
     '/api/admin/media/upload',
     requireMasterAdmin,
     async (req: AuthedAdminRequest, res: Response) => {
       try {
         const body = req.body || {};
-        const fileName = String(body.fileName || 'blog-image.jpg').replace(
-          /[^a-zA-Z0-9._-]/g,
-          '-'
+        const fileName = String(body.fileName || 'blog-image.jpg')
+          .replace(/[^a-zA-Z0-9._-]/g, '-')
+          .slice(0, 100);
+        const mimeType = String(body.mimeType || 'image/jpeg').toLowerCase().trim();
+        const rawBase64 = String(body.base64Data || '').replace(
+          /^data:image\/[a-z0-9.+-]+;base64,/i,
+          ''
         );
-        const mimeType = String(body.mimeType || 'image/jpeg');
-        const base64Data = String(body.base64Data || '');
-        const title = String(body.title || fileName).slice(0, 140);
-        const altText = String(body.altText || title).slice(0, 200);
+        const title = sanitizePlainText(body.title || fileName, 140);
+        const altText = sanitizePlainText(body.altText || title, 200);
 
         const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         if (!allowedMimes.includes(mimeType)) {
@@ -1163,10 +1811,17 @@ async function startServer() {
           return;
         }
 
-        const buffer = Buffer.from(base64Data, 'base64');
+        const buffer = Buffer.from(rawBase64, 'base64');
         if (buffer.length === 0 || buffer.length > 4 * 1024 * 1024) {
           res.status(400).json({
             error: 'Image file must be non-empty and under 4 MB.',
+          });
+          return;
+        }
+
+        if (!hasValidImageMagicBytes(buffer, mimeType)) {
+          res.status(400).json({
+            error: 'Uploaded file signature does not match declared image format.',
           });
           return;
         }
@@ -1189,9 +1844,8 @@ async function startServer() {
             .getPublicUrl(storagePath);
           finalUrl = pubUrl.publicUrl;
         } else {
-          // If 'blog-media' bucket isn't created yet, fall back safely so user isn't blocked during draft testing
           storageMode = 'inline-asset';
-          finalUrl = `data:${mimeType};base64,${base64Data}`;
+          finalUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;
         }
 
         const mediaItem = {
@@ -1210,6 +1864,7 @@ async function startServer() {
           media: [mediaItem, ...taxonomy.media],
         };
         await saveTaxonomyToDb(db, updatedBundle);
+        invalidatePublicBlogCaches();
 
         res.status(201).json({ item: mediaItem, storageMode });
       } catch (err) {
@@ -1259,8 +1914,29 @@ async function startServer() {
     }
   );
 
-  // Vite dev middleware vs static production serving
-  const isProd = process.env.NODE_ENV === 'production';
+  // Clean JSON parser / payload limit error handler
+  app.use(
+    (err: unknown, req: Request, res: Response, next: NextFunction) => {
+      if (err && typeof err === 'object') {
+        const errObj = err as { type?: string; status?: number };
+        if (errObj.type === 'entity.too.large' || errObj.status === 413) {
+          res.status(413).json({ error: 'Request payload exceeds allowed limit.' });
+          return;
+        }
+        if (errObj.type === 'entity.parse.failed' || errObj.status === 400) {
+          res.status(400).json({ error: 'Malformed JSON request body.' });
+          return;
+        }
+      }
+      if (req.path.startsWith('/api')) {
+        res.status(500).json({ error: 'Unexpected API server error.' });
+        return;
+      }
+      next(err);
+    }
+  );
+
+  // Vite dev middleware vs optimized static production serving
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1270,9 +1946,50 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const fallbackDistDir = path.resolve(__dirname, '.');
+    const resolvedDist = fs.existsSync(path.join(distDir, 'index.html'))
+      ? distDir
+      : fallbackDistDir;
+
+    app.use(
+      express.static(resolvedDist, {
+        index: false,
+        etag: true,
+        lastModified: true,
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('/index.html')) {
+            res.setHeader(
+              'Cache-Control',
+              'no-store, no-cache, must-revalidate'
+            );
+          } else if (
+            normalized.includes('/assets/') &&
+            !normalized.includes('/assets/aistudio/') &&
+            !normalized.includes('/assets/lpu-ref/')
+          ) {
+            // Vite content-hashed assets
+            res.setHeader(
+              'Cache-Control',
+              'public, max-age=31536000, immutable'
+            );
+          } else if (
+            /\.(webp|png|jpg|jpeg|svg|ico|woff2?)$/i.test(normalized)
+          ) {
+            res.setHeader(
+              'Cache-Control',
+              'public, max-age=604800, stale-while-revalidate=86400'
+            );
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
+
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.sendFile(path.join(resolvedDist, 'index.html'));
     });
   }
 

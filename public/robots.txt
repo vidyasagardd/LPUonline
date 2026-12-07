@@ -8,4 +8,4 @@ Allow: /blogs/
 Disallow: /admin/
 Disallow: /api/
 
-Sitemap: /sitemap.xml
+Sitemap: https://lpuadmission.online/sitemap.xml

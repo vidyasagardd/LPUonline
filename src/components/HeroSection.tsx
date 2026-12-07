@@ -138,8 +138,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             {/* Real LPU Aerial Campus Photograph anchored right with clean seamless left fade */}
             <img
-              src="/assets/aistudio/image_8853e130.png"
+              src="/assets/lpu-ref/hero-campus.webp"
               alt="Lovely Professional University campus aerial view"
+              width={1902}
+              height={597}
+              fetchPriority="high"
+              decoding="async"
               className="absolute right-0 top-0 h-full w-full lg:w-[70%] object-cover object-right pointer-events-none select-none"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#FAFAFA] from-38% via-[#FAFAFA]/95 via-50% to-transparent sm:from-35% sm:via-46%" />
@@ -179,8 +183,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             {/* Right-aligned student portrait wrapper cropping out excess dark left space so girl sits tightly beside the text */}
             <div className="absolute inset-y-0 right-0 w-full md:w-[60%] lg:w-[56%] overflow-hidden pointer-events-none">
               <img
-                src="/src/assets/images/hero_winter_student_1795787263439.jpg"
+                src="/src/assets/images/hero_winter_student_1795787263439.webp"
                 alt="Smiling LPU Online student with laptop preparing for January 2027 session"
+                width={1376}
+                height={768}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-[85%_20%] md:object-right md:scale-[1.32] md:origin-[95%_26%] select-none"
               />
@@ -227,8 +235,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {/* SLIDE 3: All LPU Online Programs Now with LinkedIn Learning */}
           <div className="w-full h-full shrink-0 relative overflow-hidden bg-[#F5F6F8]">
             <img
-              src="/src/assets/images/hero_linkedin_learner_1795787263465.jpg"
+              src="/src/assets/images/hero_linkedin_learner_1795787263465.webp"
               alt="LPU Online learner sitting with laptop and textbooks with LinkedIn Learning access"
+              width={1376}
+              height={768}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover object-left"
             />
@@ -278,8 +290,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {/* SLIDE 4: Jai Jawan Scholarship (100% Defence & Paramilitary) */}
           <div className="w-full h-full shrink-0 relative overflow-hidden bg-[#D5E6FA]">
             <img
-              src="/src/assets/images/hero_jai_jawan_scholars_1795787264967.jpg"
+              src="/src/assets/images/hero_jai_jawan_scholars_1795787264967.webp"
               alt="Indian Army, Navy, and Air Force personnel wearing graduation caps for Jai Jawan Scholarship"
+              width={1376}
+              height={768}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover object-right"
             />
@@ -319,8 +335,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {/* SLIDE 6: Big Goals Deserve a Head Start — Admissions Open Jan 2027 */}
           <div className="w-full h-full shrink-0 relative overflow-hidden bg-[#19050F]">
             <img
-              src="/src/assets/images/hero_jan_session_laptop_1795787265091.jpg"
+              src="/src/assets/images/hero_jan_session_laptop_1795787265091.webp"
               alt="Smiling graduate student studying online at her laptop for January 2027 intake"
+              width={1376}
+              height={768}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover object-[center_32%]"
             />
@@ -428,8 +448,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <div className="hidden md:flex md:col-span-4 items-center justify-center">
                   <div className="relative w-[235px] lg:w-[305px] h-[230px] lg:h-[295px] rounded-[26px] overflow-hidden bg-[#B59DF0] shadow-[0_10px_28px_rgba(147,51,234,0.16)]">
                     <img
-                      src="/src/assets/images/hero_online_mba_executives_1795787265065.jpg"
+                      src="/src/assets/images/hero_online_mba_executives_1795787265065.webp"
                       alt="Confident Online MBA executives framed against pastel lavender backdrop"
+                      width={1376}
+                      height={768}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover object-[50%_20%] scale-[1.72] origin-[50%_20%] select-none"
                     />
@@ -470,8 +494,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <div className="flex md:hidden justify-center my-1">
                 <div className="w-[150px] h-[145px] rounded-2xl overflow-hidden bg-[#B59DF0] shadow-sm">
                   <img
-                    src="/src/assets/images/hero_online_mba_executives_1795787265065.jpg"
+                    src="/src/assets/images/hero_online_mba_executives_1795787265065.webp"
                     alt="Confident Online MBA executives"
+                    width={1376}
+                    height={768}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover object-[50%_20%] scale-[1.72] origin-[50%_20%] select-none"
                   />

@@ -10,12 +10,12 @@ import {
   PROGRAMS,
   ProgramItem,
 } from '../data/lpuData';
-import heroWinterStudentImg from '../assets/images/hero_winter_student_1795787263439.jpg';
-import heroTurningPointImg from '../assets/images/hero_turning_point_students_1795787263012.jpg';
-import heroLinkedinLearnerImg from '../assets/images/hero_linkedin_learner_1795787263465.jpg';
-import heroJaiJawanImg from '../assets/images/hero_jai_jawan_scholars_1795787264967.jpg';
-import heroJanLaptopImg from '../assets/images/hero_jan_session_laptop_1795787265091.jpg';
-import heroOnlineMbaImg from '../assets/images/hero_online_mba_executives_1795787265065.jpg';
+import heroWinterStudentImg from '../assets/images/hero_winter_student_1795787263439.webp';
+import heroTurningPointImg from '../assets/images/hero_turning_point_students_1795787263012.webp';
+import heroLinkedinLearnerImg from '../assets/images/hero_linkedin_learner_1795787263465.webp';
+import heroJaiJawanImg from '../assets/images/hero_jai_jawan_scholars_1795787264967.webp';
+import heroJanLaptopImg from '../assets/images/hero_jan_session_laptop_1795787265091.webp';
+import heroOnlineMbaImg from '../assets/images/hero_online_mba_executives_1795787265065.webp';
 
 interface ProgramsSectionProps {
   onSelectProgram: (program: ProgramItem) => void;
@@ -533,8 +533,11 @@ export const ProgramsSection: React.FC<ProgramsSectionProps> = ({
                           <img
                             src={item.image}
                             alt={item.title}
+                            width={1376}
+                            height={768}
                             className={`w-full h-full object-cover ${item.imagePosition ?? 'object-center'} transition-transform duration-300 hover:scale-[1.03]`}
                             loading="lazy"
+                            decoding="async"
                           />
                         </button>
 

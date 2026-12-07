@@ -208,6 +208,8 @@ export const OutcomesAndCareersSection: React.FC<OutcomesAndCareersSectionProps>
               <img
                 src="/assets/lpu-ref/sample-certificate.webp"
                 alt="Online LPU Sample Certificate"
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full max-w-[360px] lg:max-w-[400px] h-auto object-contain rounded shadow-md bg-white"
               />
@@ -333,6 +335,8 @@ export const OutcomesAndCareersSection: React.FC<OutcomesAndCareersSectionProps>
                   <img
                     src={card.image}
                     alt={card.title}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
@@ -403,6 +407,8 @@ export const OutcomesAndCareersSection: React.FC<OutcomesAndCareersSectionProps>
                 <img
                   src={company.src}
                   alt={`${company.name} logo`}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="max-h-full max-w-full object-contain"
                 />

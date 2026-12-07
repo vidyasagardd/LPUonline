@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: LPUonline
+    runtime: node
+    region: oregon
+    branch: main
+    # Note: Render Free tier ($0/mo) spins down after 15 minutes of inactivity (30-60s cold start).
+    # Upgrade to Starter ($7/mo) in Render Dashboard for always-on zero-downtime operation.
+    plan: free
+    buildCommand: bun install --frozen-lockfile && bun run build
+    startCommand: bun run start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_URL
+        value: https://lpuadmission.online
+      - key: MASTER_ADMIN_EMAIL
+        value: vidyasagarchaurasiya38@gmail.com
+      - key: SUPABASE_TABLE_NAME
+        value: leads
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_API_URL
+        sync: false
+      - key: SUPABASE_API_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

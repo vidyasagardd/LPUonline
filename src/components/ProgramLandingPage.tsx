@@ -612,6 +612,8 @@ export const ProgramLandingPage: React.FC<ProgramLandingPageProps> = ({
                 <img
                   src="/assets/lpu-ref/lpu-degree-showcase.png"
                   alt={`Why LPU Online Offers the Best Online ${program.shortCode} Program`}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-auto object-contain rounded-lg"
                 />
@@ -1122,6 +1124,8 @@ export const ProgramLandingPage: React.FC<ProgramLandingPageProps> = ({
                 <img
                   src="/assets/lpu-ref/sample-certificate.webp"
                   alt={`Official LPU Online ${program.title} Sample Degree Certificate`}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full max-w-[380px] h-auto object-contain rounded"
                 />
@@ -1193,6 +1197,8 @@ export const ProgramLandingPage: React.FC<ProgramLandingPageProps> = ({
                   <img
                     src={company.src}
                     alt={`${company.name} logo`}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="max-h-full max-w-full object-contain"
                   />
@@ -1325,6 +1331,7 @@ export const ProgramLandingPage: React.FC<ProgramLandingPageProps> = ({
               <img
                 src="/assets/lpu-ref/sample-certificate.webp"
                 alt={`Enlarged LPU Online ${program.title} Sample Degree Certificate`}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="max-h-[70vh] w-auto object-contain rounded shadow-sm"
               />
